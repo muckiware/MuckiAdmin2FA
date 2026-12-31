@@ -12,5 +12,29 @@
         <service id="MuckiAdmin2FA\Service\Settings">
             <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
         </service>
+
+        <service id="MuckiAdmin2FA\Persistence\MethodRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Persistence\RecoveryCodeRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Persistence\TrustedDeviceRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Persistence\ChallengeRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Persistence\UserStateRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
     </services>
 </container>

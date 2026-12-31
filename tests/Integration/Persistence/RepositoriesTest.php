@@ -1,0 +1,208 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\tests\Integration\Persistence;
+
+use Doctrine\DBAL\Connection;
+use MuckiAdmin2FA\Persistence\ChallengeRecord;
+use MuckiAdmin2FA\Persistence\ChallengeRepository;
+use MuckiAdmin2FA\Persistence\MethodRecord;
+use MuckiAdmin2FA\Persistence\MethodRepository;
+use MuckiAdmin2FA\Persistence\RecoveryCodeRepository;
+use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
+use MuckiAdmin2FA\Persistence\TrustedDeviceRepository;
+use MuckiAdmin2FA\Persistence\UserState;
+use MuckiAdmin2FA\Persistence\UserStateRepository;
+use MuckiAdmin2FA\Service\Clock;
+use PHPUnit\Framework\TestCase;
+use Shopware\Core\Framework\Context;
+use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
+use Shopware\Core\Framework\Test\TestCaseBase\IntegrationTestBehaviour;
+use Shopware\Core\Framework\Uuid\Uuid;
+
+/**
+ * Round trips of the DBAL repositories against the test database.
+ */
+final class RepositoriesTest extends TestCase
+{
+    use IntegrationTestBehaviour;
+
+    private Connection $connection;
+    private string $userId;
+
+    protected function setUp(): void
+    {
+        $this->connection = $this->getContainer()->get(Connection::class);
+        $this->userId = $this->createAdminUser();
+    }
+
+    public function testMethodRoundTripAndCascadeOnUserDelete(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $methodId = Uuid::randomHex();
+        $createdAt = new \DateTimeImmutable('2026-01-02 03:04:05.123', new \DateTimeZone('UTC'));
+        $repository->insert(new MethodRecord($methodId, $this->userId, 'totp', 'Phone', 'enc-blob', null, null, null, $createdAt));
+
+        static::assertSame([], $repository->listConfirmed($this->userId));
+        $found = $repository->find($this->userId, $methodId);
+        static::assertNotNull($found);
+        static::assertSame('enc-blob', $found->secret);
+        static::assertSame('Phone', $found->name);
+        static::assertNull($found->confirmedAt);
+        static::assertSame('2026-01-02 03:04:05.123', $found->createdAt->format('Y-m-d H:i:s.v'));
+
+        $repository->confirm($methodId);
+        $repository->markUsed($methodId, 12345);
+        $confirmed = $repository->listConfirmed($this->userId);
+        static::assertCount(1, $confirmed);
+        static::assertSame($methodId, $confirmed[0]->id);
+        static::assertSame(12345, $confirmed[0]->lastUsedStep);
+        static::assertNotNull($confirmed[0]->lastUsedAt);
+        static::assertNull($repository->find(Uuid::randomHex(), $methodId));
+
+        $this->userRepository()->delete([['id' => $this->userId]], Context::createDefaultContext());
+
+        static::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_method'));
+    }
+
+    public function testDeleteUnconfirmedOlderThan(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $old = new \DateTimeImmutable('2020-01-01 00:00:00', new \DateTimeZone('UTC'));
+        $oldId = Uuid::randomHex();
+        $repository->insert(new MethodRecord($oldId, $this->userId, 'totp', null, 'x', null, null, null, $old));
+        $repository->deleteUnconfirmedOlderThan(new \DateTimeImmutable('2021-01-01', new \DateTimeZone('UTC')));
+
+        static::assertNull($repository->find($this->userId, $oldId));
+    }
+
+    public function testUserStateDefaultWithoutRow(): void
+    {
+        $state = (new UserStateRepository($this->connection, new Clock()))->get($this->userId);
+
+        static::assertSame($this->userId, $state->userId);
+        static::assertNull($state->graceStartedAt);
+        static::assertNull($state->preferredMethod);
+        static::assertFalse($state->exempt);
+        static::assertNull($state->exemptBy);
+        static::assertSame(0, $state->failedAttempts);
+        static::assertNull($state->lockedUntil);
+    }
+
+    public function testUserStateUpsert(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $utc = new \DateTimeZone('UTC');
+        $grace = new \DateTimeImmutable('2026-03-01 10:00:00.500', $utc);
+        $repository->save(new UserState($this->userId, $grace, 'totp', false, null, null, 0, null, null));
+        $locked = new \DateTimeImmutable('2026-03-01 11:00:00', $utc);
+        $repository->save(new UserState($this->userId, $grace, 'totp', true, $this->userId, $grace, 3, $grace, $locked));
+
+        $state = $repository->get($this->userId);
+        static::assertTrue($state->exempt);
+        static::assertSame($this->userId, $state->exemptBy);
+        static::assertSame(3, $state->failedAttempts);
+        static::assertSame('2026-03-01 10:00:00.500', $state->graceStartedAt?->format('Y-m-d H:i:s.v'));
+        static::assertSame('2026-03-01 11:00:00.000', $state->lockedUntil?->format('Y-m-d H:i:s.v'));
+        static::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_user_state'));
+    }
+
+    public function testChallengeAttemptsIncrementAtomically(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        $id = Uuid::randomHex();
+        $hash = hash('sha256', 'token');
+        $expires = new \DateTimeImmutable('+5 minutes', new \DateTimeZone('UTC'));
+        $repository->insert(new ChallengeRecord($id, $hash, $this->userId, 'administration', ['write', 'admin'], 'login', null, 0, $expires, null, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+
+        static::assertSame(1, $repository->incrementAttempts($id));
+        static::assertSame(2, $repository->incrementAttempts($id));
+
+        $found = $repository->findByTokenHash($hash);
+        static::assertNotNull($found);
+        static::assertSame(2, $found->attempts);
+        static::assertSame(['write', 'admin'], $found->scopes);
+        static::assertSame('login', $found->purpose);
+        static::assertNull($found->consumedAt);
+
+        $repository->markConsumed($id);
+        $methodId = Uuid::randomHex();
+        $repository->setPendingMethod($id, $methodId);
+        $found = $repository->findByTokenHash($hash);
+        static::assertNotNull($found?->consumedAt);
+        static::assertSame($methodId, $found->pendingMethodId);
+        static::assertNull($repository->findByTokenHash(hash('sha256', 'other')));
+    }
+
+    public function testTrustedDeviceFindValidIgnoresExpired(): void
+    {
+        $repository = new TrustedDeviceRepository($this->connection);
+        $utc = new \DateTimeZone('UTC');
+        $now = new \DateTimeImmutable('2026-05-01 12:00:00', $utc);
+        $validId = Uuid::randomHex();
+        $expiredId = Uuid::randomHex();
+        $repository->insert(new TrustedDeviceRecord($validId, $this->userId, hash('sha256', 'a'), 'UA', $now->modify('+1 day'), null, $now));
+        $repository->insert(new TrustedDeviceRecord($expiredId, $this->userId, hash('sha256', 'b'), null, $now->modify('-1 second'), null, $now));
+
+        static::assertSame($validId, $repository->findValid($this->userId, hash('sha256', 'a'), $now)?->id);
+        static::assertNull($repository->findValid($this->userId, hash('sha256', 'b'), $now));
+        static::assertNull($repository->findValid(Uuid::randomHex(), hash('sha256', 'a'), $now));
+        static::assertCount(2, $repository->listForUser($this->userId));
+
+        $repository->delete($this->userId, $validId);
+        static::assertCount(1, $repository->listForUser($this->userId));
+        $repository->deleteAllForUser($this->userId);
+        static::assertSame([], $repository->listForUser($this->userId));
+    }
+
+    public function testRecoveryReplaceAllRemovesOld(): void
+    {
+        $repository = new RecoveryCodeRepository($this->connection, new Clock());
+        $repository->replaceAll($this->userId, ['h1', 'h2']);
+        $repository->replaceAll($this->userId, ['h3', 'h4', 'h5']);
+
+        $unused = $repository->listUnused($this->userId);
+        $hashes = array_column($unused, 'hash');
+        sort($hashes);
+        static::assertSame(['h3', 'h4', 'h5'], $hashes);
+
+        $repository->markUsed($unused[0]['id']);
+        static::assertCount(2, $repository->listUnused($this->userId));
+        $repository->deleteAllForUser($this->userId);
+        static::assertSame([], $repository->listUnused($this->userId));
+    }
+
+    private function userRepository(): EntityRepository
+    {
+        /** @var EntityRepository $repository */
+        $repository = $this->getContainer()->get('user.repository');
+
+        return $repository;
+    }
+
+    private function createAdminUser(): string
+    {
+        $id = Uuid::randomHex();
+        $localeId = Uuid::fromBytesToHex((string) $this->connection->fetchOne('SELECT id FROM locale LIMIT 1'));
+        $this->userRepository()->create([[
+            'id' => $id,
+            'username' => 'mucki2fa_' . $id,
+            'password' => 'Test-Password-123!',
+            'firstName' => 'Test',
+            'lastName' => 'User',
+            'email' => $id . '@example.test',
+            'localeId' => $localeId,
+            'admin' => true,
+        ]], Context::createDefaultContext());
+
+        return $id;
+    }
+}
