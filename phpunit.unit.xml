@@ -6,6 +6,7 @@
     <testsuites>
         <testsuite name="MuckiAdmin2FA Unit Tests">
             <file>tests/Service/SettingsTest.php</file>
+            <file>tests/Audit/AuditLoggerTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>
