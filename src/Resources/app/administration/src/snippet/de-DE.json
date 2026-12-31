@@ -120,6 +120,70 @@
             "messageGrace": "Zwei-Faktor-Authentifizierung ist ab {date} Pflicht. Richte sie jetzt in Deinem Profil ein.",
             "messageGraceNoDate": "Zwei-Faktor-Authentifizierung ist für Dein Konto bald Pflicht. Richte sie jetzt in Deinem Profil ein.",
             "action": "Jetzt einrichten"
+        },
+        "userAdmin": {
+            "cardTitle": "Zwei-Faktor-Authentifizierung",
+            "status": {
+                "active": "Aktiv",
+                "activeDescription": "Bei der Anmeldung wird zusätzlich zum Passwort ein Code abgefragt.",
+                "missing": "Nicht eingerichtet",
+                "missingDescription": "Dieser Benutzer hat noch keine Zwei-Faktor-Authentifizierung eingerichtet.",
+                "grace": "Nicht eingerichtet, Frist läuft",
+                "graceDescription": "Die Zwei-Faktor-Authentifizierung ist Pflicht. Nach Ablauf der Frist führt die nächste Anmeldung dieses Benutzers zwingend durch die Einrichtung.",
+                "exempt": "Befreit (Service-Konto)",
+                "exemptDescription": "Dieser Benutzer ist von der Zwei-Faktor-Pflicht befreit und meldet sich nur mit dem Passwort an, auch wenn Methoden eingerichtet sind."
+            },
+            "badge": {
+                "active": "2FA aktiv",
+                "activeTitle": "Zwei-Faktor-Authentifizierung ist eingerichtet.",
+                "missing": "2FA fehlt",
+                "missingTitle": "Zwei-Faktor-Authentifizierung ist nicht eingerichtet.",
+                "grace": "2FA in Frist",
+                "graceTitle": "Zwei-Faktor-Authentifizierung ist Pflicht und noch nicht eingerichtet, die Frist läuft.",
+                "exempt": "2FA befreit",
+                "exemptTitle": "Von der Zwei-Faktor-Pflicht befreit (Service-Konto)."
+            },
+            "hintSelf": "Deine eigene Zwei-Faktor-Authentifizierung verwaltest Du in Deinem Profil.",
+            "hintAdminTarget": "Die Zwei-Faktor-Authentifizierung eines Administrators kann nur ein Administrator zurücksetzen oder ändern.",
+            "resetHeadline": "2FA zurücksetzen",
+            "resetDescription": "Entfernt alle Methoden dieses Benutzers, zum Beispiel wenn das Gerät mit der Authenticator-App verloren ging.",
+            "buttonReset": "2FA zurücksetzen",
+            "resetModalTitle": "Zwei-Faktor-Authentifizierung zurücksetzen",
+            "resetModalText": "Folgendes wird für diesen Benutzer gelöscht:",
+            "resetModalItemMethods": "alle eingerichteten Methoden (Authenticator-Apps)",
+            "resetModalItemRecovery": "alle Wiederherstellungscodes",
+            "resetModalItemDevices": "alle gemerkten Geräte",
+            "resetModalItemChallenges": "offene Anmeldevorgänge; eine Sperre nach Fehlversuchen wird aufgehoben",
+            "resetModalGrace": "Der Beginn der Frist bleibt bestehen. Ist die Zwei-Faktor-Authentifizierung Pflicht und die Frist abgelaufen, muss der Benutzer sie bei der nächsten Anmeldung sofort neu einrichten.",
+            "buttonResetConfirm": "Zurücksetzen",
+            "buttonCancel": "Abbrechen",
+            "resetSuccess": "Die Zwei-Faktor-Authentifizierung des Benutzers wurde zurückgesetzt.",
+            "exemptHeadline": "Von der 2FA-Pflicht befreit (Service-Konto)",
+            "exemptDescription": "Für Service-Konten, die sich automatisiert mit Benutzername und Passwort anmelden, zum Beispiel Skripte, CI oder Integrationen über den Password-Grant.",
+            "exemptStateOn": "Dieser Benutzer ist befreit.",
+            "exemptStateOff": "Dieser Benutzer ist nicht befreit.",
+            "buttonExemptSet": "Als Service-Konto befreien",
+            "buttonExemptRemove": "Befreiung aufheben",
+            "exemptModalTitle": "Von der 2FA-Pflicht befreien",
+            "exemptWarning": "Ein befreiter Benutzer meldet sich nur noch mit dem Passwort an. Es wird nie ein zweiter Faktor abgefragt, auch wenn Methoden eingerichtet sind. Verwende das nur für Service-Konten mit einem starken Passwort.",
+            "buttonExemptConfirm": "Befreien",
+            "exemptSetSuccess": "Der Benutzer ist jetzt von der Zwei-Faktor-Pflicht befreit.",
+            "exemptRemovedSuccess": "Die Befreiung von der Zwei-Faktor-Pflicht wurde aufgehoben.",
+            "errorLoad": "Der Status der Zwei-Faktor-Authentifizierung konnte nicht geladen werden.",
+            "errorSelf": "Die eigene Zwei-Faktor-Authentifizierung kann hier nicht geändert werden. Nutze dafür Dein Profil.",
+            "errorAdminTarget": "Nur ein Administrator darf die Zwei-Faktor-Authentifizierung eines Administrators ändern.",
+            "errorNotFound": "Der Benutzer wurde nicht gefunden.",
+            "errorForbidden": "Dir fehlt die Berechtigung für diese Aktion.",
+            "errorGeneral": "Die Aktion ist fehlgeschlagen. Bitte versuche es erneut."
+        }
+    },
+    "sw-privileges": {
+        "additional_permissions": {
+            "mucki_admin_2fa": {
+                "label": "Zwei-Faktor-Authentifizierung",
+                "reset": "2FA anderer Benutzer zurücksetzen",
+                "exempt": "Benutzer von der 2FA-Pflicht befreien (Service-Konto)"
+            }
         }
     }
 }

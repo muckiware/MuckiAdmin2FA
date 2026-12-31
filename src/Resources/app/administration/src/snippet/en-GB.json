@@ -120,6 +120,70 @@
             "messageGrace": "Two-factor authentication is mandatory from {date}. Set it up in your profile now.",
             "messageGraceNoDate": "Two-factor authentication will soon be mandatory for your account. Set it up in your profile now.",
             "action": "Set up now"
+        },
+        "userAdmin": {
+            "cardTitle": "Two-factor authentication",
+            "status": {
+                "active": "Active",
+                "activeDescription": "A code is required in addition to the password when logging in.",
+                "missing": "Not set up",
+                "missingDescription": "This user has not set up two-factor authentication yet.",
+                "grace": "Not set up, grace period running",
+                "graceDescription": "Two-factor authentication is required. After the grace period, the next login of this user leads through the setup.",
+                "exempt": "Exempt (service account)",
+                "exemptDescription": "This user is exempt from the two-factor requirement and logs in with the password only, even if methods are set up."
+            },
+            "badge": {
+                "active": "2FA active",
+                "activeTitle": "Two-factor authentication is set up.",
+                "missing": "2FA missing",
+                "missingTitle": "Two-factor authentication is not set up.",
+                "grace": "2FA grace period",
+                "graceTitle": "Two-factor authentication is required and not set up yet, the grace period is running.",
+                "exempt": "2FA exempt",
+                "exemptTitle": "Exempt from the two-factor requirement (service account)."
+            },
+            "hintSelf": "You manage your own two-factor authentication in your profile.",
+            "hintAdminTarget": "Only an administrator can reset or change the two-factor authentication of an administrator.",
+            "resetHeadline": "Reset 2FA",
+            "resetDescription": "Removes all methods of this user, for example when the device with the authenticator app was lost.",
+            "buttonReset": "Reset 2FA",
+            "resetModalTitle": "Reset two-factor authentication",
+            "resetModalText": "The following is deleted for this user:",
+            "resetModalItemMethods": "all methods set up (authenticator apps)",
+            "resetModalItemRecovery": "all recovery codes",
+            "resetModalItemDevices": "all remembered devices",
+            "resetModalItemChallenges": "open login attempts; a lock after failed attempts is lifted",
+            "resetModalGrace": "The start of the grace period stays. If two-factor authentication is required and the grace period is over, the user has to set it up again right at the next login.",
+            "buttonResetConfirm": "Reset",
+            "buttonCancel": "Cancel",
+            "resetSuccess": "The two-factor authentication of the user has been reset.",
+            "exemptHeadline": "Exempt from the 2FA requirement (service account)",
+            "exemptDescription": "For service accounts that log in automatically with username and password, for example scripts, CI or integrations using the password grant.",
+            "exemptStateOn": "This user is exempt.",
+            "exemptStateOff": "This user is not exempt.",
+            "buttonExemptSet": "Exempt as service account",
+            "buttonExemptRemove": "Remove exemption",
+            "exemptModalTitle": "Exempt from the 2FA requirement",
+            "exemptWarning": "An exempt user logs in with the password only. A second factor is never requested, even if methods are set up. Only use this for service accounts with a strong password.",
+            "buttonExemptConfirm": "Exempt",
+            "exemptSetSuccess": "The user is now exempt from the two-factor requirement.",
+            "exemptRemovedSuccess": "The exemption from the two-factor requirement has been removed.",
+            "errorLoad": "The two-factor status could not be loaded.",
+            "errorSelf": "Your own two-factor authentication cannot be changed here. Use your profile instead.",
+            "errorAdminTarget": "Only an administrator may change the two-factor authentication of an administrator.",
+            "errorNotFound": "The user was not found.",
+            "errorForbidden": "You do not have the permission for this action.",
+            "errorGeneral": "The action failed. Please try again."
+        }
+    },
+    "sw-privileges": {
+        "additional_permissions": {
+            "mucki_admin_2fa": {
+                "label": "Two-factor authentication",
+                "reset": "Reset the 2FA of other users",
+                "exempt": "Exempt users from the 2FA requirement (service account)"
+            }
         }
     }
 }

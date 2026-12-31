@@ -1,0 +1,35 @@
+.mucki-2fa-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 0 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+    vertical-align: middle;
+    border: 1px solid transparent;
+
+    &--active {
+        color: var(--color-text-positive-default, #006e3d);
+        background: var(--color-background-positive-default, #e6f5ee);
+        border-color: var(--color-border-positive-default, #37d398);
+    }
+
+    &--missing {
+        color: var(--color-text-critical-default, #b3001d);
+        background: var(--color-background-critical-default, #fde8eb);
+        border-color: var(--color-border-critical-default, #ff8c9f);
+    }
+
+    &--grace {
+        color: var(--color-text-attention-default, #8a4500);
+        background: var(--color-background-attention-default, #fff3e0);
+        border-color: var(--color-border-attention-default, #ffb75d);
+    }
+
+    &--exempt {
+        color: var(--color-text-primary-default, #1c1c1c);
+        background: var(--color-background-tertiary-default, #eef0f2);
+        border-color: var(--color-border-primary-default, #d1d9e0);
+    }
+}

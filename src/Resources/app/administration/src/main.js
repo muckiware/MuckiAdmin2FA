@@ -22,6 +22,10 @@ import adminMenuOverride from './extension/sw-admin-menu';
 import registerProfileRoute from './extension/sw-profile-index/route';
 import profileView from './view/mucki-2fa-profile';
 import { installHintReset } from './init/two-factor-hint';
+import registerPrivileges from './acl';
+import userCard from './component/mucki-2fa-user-card';
+import userDetailOverride from './extension/sw-users-permissions-user-detail';
+import userListingOverride from './extension/sw-users-permissions-user-listing';
 
 function registerServices() {
     Shopware.Service().register('muckiAdmin2faApiService', (container) => {
@@ -41,12 +45,16 @@ function registerComponents() {
     Shopware.Component.override('sw-profile-index', profileIndexOverride);
     // Trigger of the post-login hint (init/two-factor-hint.js).
     Shopware.Component.override('sw-admin-menu', adminMenuOverride);
+    Shopware.Component.register('mucki-2fa-user-card', userCard);
+    Shopware.Component.override('sw-users-permissions-user-detail', userDetailOverride);
+    Shopware.Component.override('sw-users-permissions-user-listing', userListingOverride);
 }
 
 if (!window.__muckiAdmin2faLoaded) {
     window.__muckiAdmin2faLoaded = true;
 
     registerServices();
+    registerPrivileges();
     installTokenRequestInterceptor();
     installHintReset();
     registerComponents();

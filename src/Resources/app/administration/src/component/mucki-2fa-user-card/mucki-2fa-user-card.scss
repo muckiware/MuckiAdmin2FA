@@ -1,0 +1,36 @@
+.mucki-2fa-user-card {
+    .mt-banner {
+        margin-bottom: 16px;
+    }
+
+    &__restriction,
+    &__text,
+    &__exempt-state {
+        margin-bottom: 12px;
+    }
+
+    &__section {
+        padding-top: 16px;
+        margin-top: 16px;
+        border-top: 1px solid var(--color-border-primary-default, #d1d9e0);
+    }
+
+    &__headline {
+        margin-bottom: 8px;
+        font-weight: 600;
+    }
+
+    &__exempt-state {
+        font-weight: 600;
+    }
+
+    &__list {
+        margin: 12px 0 16px 20px;
+        list-style: disc;
+    }
+
+    &__modal .mt-banner {
+        margin-top: 16px;
+        margin-bottom: 0;
+    }
+}
