@@ -1,0 +1,35 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\Core;
+
+final class Defaults
+{
+    public const DEFAULT_LOGGER_CONFIG = ['muwa', 'admin2fa'];
+
+    public const CHALLENGE_TTL_SECONDS = 300;
+    public const CHALLENGE_MAX_ATTEMPTS = 5;
+    public const RECOVERY_CODE_COUNT = 10;
+    public const TOTP_PERIOD = 30;
+    public const TOTP_DIGITS = 6;
+    public const TOTP_WINDOW = 1;
+
+    public const OAUTH_ERROR = 'mucki_2fa_required';
+    public const GRANT_TYPE = 'mucki_2fa';
+
+    public const TABLE_PREFIX = 'mucki_admin_2fa_';
+    public const PRIVILEGE_RESET = 'mucki_admin_2fa.reset';
+    public const PRIVILEGE_EXEMPT = 'mucki_admin_2fa.exempt';
+
+    private function __construct()
+    {
+    }
+}

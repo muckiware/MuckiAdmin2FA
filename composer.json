@@ -1,0 +1,61 @@
+{
+	"name" : "muckiware/admin-2fa-plugin",
+	"description" : "Muckiware Admin 2FA Plugin for Shopware 6, two-factor login for the administration",
+	"version": "0.1.0",
+	"keywords": [
+		"shopware6",
+		"administration",
+		"2fa",
+		"totp",
+		"security",
+		"plugin"
+	],
+	"type" : "shopware-platform-plugin",
+	"license" : "MIT",
+	"authors": [
+		{
+			"name": "muckiware"
+		}
+	],
+	"extra" : {
+		"shopware-plugin-class" : "MuckiAdmin2FA\\MuckiAdmin2FA",
+		"copyright" : "(c) by muckiware",
+		"label" : {
+			"de-DE" : "Mucki Admin 2FA",
+			"en-GB" : "Mucki Admin 2FA"
+		}
+	},
+	"require" : {
+		"php" : "~8.3.0 || ~8.4.0 || ~8.5.0",
+		"shopware/core" : "~6.6.0 || ~6.7.0",
+		"spomky-labs/otphp" : "^11.3",
+		"bacon/bacon-qr-code" : "^3.0",
+		"ext-sodium" : "*"
+	},
+	"require-dev" : {
+		"phpstan/phpstan" : "*"
+	},
+	"suggest" : {
+		"shopware/administration" : "Admin UI for the 2FA setup and login step",
+		"muckiware/master" : "Alternative admin UI base of the Muckiware plugins"
+	},
+	"autoload" : {
+		"psr-4" : {
+			"MuckiAdmin2FA\\" : "src/"
+		}
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"MuckiAdmin2FA\\tests\\": "tests/"
+		}
+	},
+	"config": {
+		"allow-plugins": {
+			"symfony/runtime": true,
+			"php-http/discovery": false
+		}
+	},
+	"scripts": {
+		"phpstan": "./vendor/bin/phpstan analyse -n --no-progress"
+	}
+}
