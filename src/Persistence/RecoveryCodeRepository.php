@@ -19,7 +19,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * DBAL access to the hashed single-use recovery codes.
  */
-final class RecoveryCodeRepository
+final class RecoveryCodeRepository implements RecoveryCodeStorage
 {
     public function __construct(
         private readonly Connection $connection,
@@ -64,13 +64,19 @@ final class RecoveryCodeRepository
         ));
     }
 
-    public function markUsed(string $id): void
+    /**
+     * Marks a code as used. Conditional, so a code can be consumed only once even under concurrency.
+     *
+     * @return bool true only if this call flipped the code from unused to used
+     */
+    public function markUsed(string $id): bool
     {
-        $this->connection->update(
-            Schema::TABLE_RECOVERY_CODE,
-            ['used_at' => Time::toDb($this->clock->now())],
-            ['id' => Uuid::fromHexToBytes($id)]
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_RECOVERY_CODE . '` SET `used_at` = :now WHERE `id` = :id AND `used_at` IS NULL',
+            ['now' => Time::toDb($this->clock->now()), 'id' => Uuid::fromHexToBytes($id)]
         );
+
+        return (int) $affected === 1;
     }
 
     public function deleteAllForUser(string $userId): void

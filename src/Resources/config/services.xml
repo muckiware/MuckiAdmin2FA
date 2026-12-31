@@ -36,5 +36,17 @@
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
+
+        <service id="MuckiAdmin2FA\Crypto\SecretEncryptor">
+            <argument>%env(APP_SECRET)%</argument>
+        </service>
+
+        <service id="MuckiAdmin2FA\Totp\TotpService"/>
+
+        <service id="MuckiAdmin2FA\Totp\QrCodeRenderer"/>
+
+        <service id="MuckiAdmin2FA\Recovery\RecoveryCodeService">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\RecoveryCodeRepository"/>
+        </service>
     </services>
 </container>

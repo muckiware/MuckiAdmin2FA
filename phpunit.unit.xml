@@ -7,6 +7,10 @@
         <testsuite name="MuckiAdmin2FA Unit Tests">
             <file>tests/Service/SettingsTest.php</file>
             <file>tests/Audit/AuditLoggerTest.php</file>
+            <file>tests/Crypto/SecretEncryptorTest.php</file>
+            <file>tests/Totp/TotpServiceTest.php</file>
+            <file>tests/Totp/QrCodeRendererTest.php</file>
+            <file>tests/Recovery/RecoveryCodeServiceTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

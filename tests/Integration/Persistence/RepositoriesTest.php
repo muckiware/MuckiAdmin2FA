@@ -180,6 +180,16 @@ final class RepositoriesTest extends TestCase
         static::assertSame([], $repository->listUnused($this->userId));
     }
 
+    public function testRecoveryMarkUsedIsConditional(): void
+    {
+        $repository = new RecoveryCodeRepository($this->connection, new Clock());
+        $repository->replaceAll($this->userId, ['h1']);
+        $id = $repository->listUnused($this->userId)[0]['id'];
+
+        static::assertTrue($repository->markUsed($id));
+        static::assertFalse($repository->markUsed($id));
+    }
+
     private function userRepository(): EntityRepository
     {
         /** @var EntityRepository $repository */
