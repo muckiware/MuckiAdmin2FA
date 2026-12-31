@@ -16,6 +16,11 @@
             <file>tests/Factor/LoginLockoutTest.php</file>
             <file>tests/Challenge/ChallengeServiceTest.php</file>
             <file>tests/Factor/FactorVerifierTest.php</file>
+            <file>tests/OAuth/LoginGateTest.php</file>
+            <file>tests/OAuth/TwoFactorRequiredExceptionTest.php</file>
+            <file>tests/OAuth/OAuthRateLimitResetterTest.php</file>
+            <file>tests/OAuth/BearerUserResolverTest.php</file>
+            <file>tests/OAuth/GrantRegistrarTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

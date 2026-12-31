@@ -20,6 +20,8 @@
         <env name="APP_DEBUG" value="1"/>
         <env name="SHELL_VERBOSITY" value="1"/>
         <env name="SYMFONY_DEPRECATIONS_HELPER" value="disabled" />
+        <!-- The project .env APP_SECRET is too short for the HS256 JWT signer (needs >= 256 bit); test-only value. -->
+        <env name="APP_SECRET" value="mucki-admin-2fa-test-only-app-secret-0123456789abcdef0123456789" force="true"/>
     </php>
     <testsuites>
         <testsuite name="MuckiAdmin2FA Testsuite">

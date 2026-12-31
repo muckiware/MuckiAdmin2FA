@@ -83,5 +83,48 @@
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
+
+        <service id="MuckiAdmin2FA\OAuth\LoginGate">
+            <argument type="service" id="MuckiAdmin2FA\Policy\RequirementEvaluator"/>
+            <argument type="service" id="MuckiAdmin2FA\Device\TrustedDeviceService"/>
+            <argument type="service" id="MuckiAdmin2FA\Challenge\ChallengeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\UserStateRepository"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\OAuth\BearerUserResolver">
+            <argument type="service" id="request_stack"/>
+            <argument type="service" id="Shopware\Core\Framework\Api\OAuth\SymfonyBearerTokenValidator"/>
+        </service>
+
+        <!-- Same limiter instance id the core AuthController uses (6.6 and 6.7). -->
+        <service id="MuckiAdmin2FA\OAuth\OAuthRateLimitResetter">
+            <argument type="service" id="shopware.rate_limiter"/>
+            <argument type="service" id="request_stack"/>
+        </service>
+
+        <!-- UserService exists only on 6.7 (SSO); on 6.6 the remover gets null and does nothing. -->
+        <service id="MuckiAdmin2FA\OAuth\ExternalTokenRemover">
+            <argument type="service" id="Shopware\Core\Framework\Sso\UserService\UserService" on-invalid="null"/>
+        </service>
+
+        <!-- A fresh grant per request, like the core builds its grants in setupOAuth. -->
+        <service id="MuckiAdmin2FA\OAuth\TwoFactorPasswordGrant" shared="false">
+            <argument type="service" id="Shopware\Core\Framework\Api\OAuth\UserRepository"/>
+            <argument type="service" id="Shopware\Core\Framework\Api\OAuth\RefreshTokenRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\OAuth\LoginGate"/>
+            <argument type="service" id="MuckiAdmin2FA\OAuth\ExternalTokenRemover"/>
+            <argument type="service" id="MuckiAdmin2FA\OAuth\BearerUserResolver"/>
+            <argument type="service" id="MuckiAdmin2FA\OAuth\OAuthRateLimitResetter"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\OAuth\GrantRegistrar">
+            <argument type="service" id="shopware.api.authorization_server"/>
+            <argument>%shopware.api.access_token_ttl%</argument>
+            <argument>%shopware.api.refresh_token_ttl%</argument>
+            <argument type="service_closure" id="MuckiAdmin2FA\OAuth\TwoFactorPasswordGrant"/>
+            <tag name="kernel.event_subscriber"/>
+        </service>
     </services>
 </container>

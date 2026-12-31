@@ -26,6 +26,13 @@ final class Defaults
     public const TOTP_WINDOW = 1;
 
     public const OAUTH_ERROR = 'mucki_2fa_required';
+    public const DEVICE_PARAMETER = 'mucki_2fa_device';
+
+    /** Method types that can be verified in this release; others are never offered. */
+    public const IMPLEMENTED_METHODS = ['totp'];
+
+    public const PURPOSE_LOGIN = 'login';
+    public const PURPOSE_SETUP = 'setup';
     public const GRANT_TYPE = 'mucki_2fa';
 
     public const TABLE_PREFIX = 'mucki_admin_2fa_';

@@ -1,0 +1,58 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\tests\OAuth;
+
+use MuckiAdmin2FA\Challenge\IssuedChallenge;
+use MuckiAdmin2FA\OAuth\LoginDecision;
+use MuckiAdmin2FA\OAuth\TwoFactorRequiredException;
+use PHPUnit\Framework\TestCase;
+
+final class TwoFactorRequiredExceptionTest extends TestCase
+{
+    public function testLoginChallengePayload(): void
+    {
+        $challenge = new IssuedChallenge('tok', new \DateTimeImmutable('+300 seconds'));
+        $e = TwoFactorRequiredException::fromDecision(LoginDecision::loginChallenge($challenge, ['totp'], 'totp', 30));
+
+        static::assertSame(401, $e->getHttpStatusCode());
+        static::assertSame('mucki_2fa_required', $e->getErrorType());
+        $payload = $e->getPayload();
+        unset($payload['message']); // league/oauth2-server 8 adds the deprecated "message" copy on read
+        static::assertSame(
+            ['error', 'error_description', 'challenge', 'expires_in', 'methods', 'preferred_method', 'setup_required', 'remember_device_days'],
+            array_keys($payload)
+        );
+        static::assertSame('mucki_2fa_required', $payload['error']);
+        static::assertSame('tok', $payload['challenge']);
+        static::assertSame(300, $payload['expires_in']);
+        static::assertSame(['totp'], $payload['methods']);
+        static::assertSame('totp', $payload['preferred_method']);
+        static::assertFalse($payload['setup_required']);
+        static::assertSame(30, $payload['remember_device_days']);
+    }
+
+    public function testSetupPayload(): void
+    {
+        $challenge = new IssuedChallenge('tok', new \DateTimeImmutable('+300 seconds'));
+        $payload = TwoFactorRequiredException::fromDecision(LoginDecision::setupChallenge($challenge, ['totp'], 0))->getPayload();
+
+        static::assertTrue($payload['setup_required']);
+        static::assertNull($payload['preferred_method']);
+        static::assertSame(0, $payload['remember_device_days']);
+    }
+
+    public function testRejectsDecisionThatIssuesToken(): void
+    {
+        $this->expectException(\LogicException::class);
+        TwoFactorRequiredException::fromDecision(LoginDecision::token());
+    }
+}
