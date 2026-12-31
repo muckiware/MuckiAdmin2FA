@@ -67,9 +67,16 @@ export default class MuckiAdmin2faApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
-    startTotp(verifiedToken = null) {
+    /**
+     * Starts a TOTP setup in the profile. name is the optional display name of the method (empty: none).
+     * Answers {methodId, secret, uri, svg}.
+     */
+    startTotp(name = null, verifiedToken = null) {
+        const trimmed = typeof name === 'string' ? name.trim() : '';
+        const body = trimmed === '' ? {} : { name: trimmed };
+
         return this.httpClient
-            .post(`${this.getApiBasePath()}/me/totp`, {}, { headers: this.verifiedHeaders(verifiedToken) })
+            .post(`${this.getApiBasePath()}/me/totp`, body, { headers: this.verifiedHeaders(verifiedToken) })
             .then((response) => ApiService.handleResponse(response));
     }
 

@@ -101,4 +101,22 @@ abstract class AbstractTwoFactorController extends AbstractController
 
         return $this->requiredString($request, $name);
     }
+
+    /**
+     * Absent or null gives null; any string (also empty) is passed on.
+     *
+     * @throws ManagementException present but not a string
+     */
+    protected function optionalNullableString(Request $request, string $name): ?string
+    {
+        $value = $request->request->all()[$name] ?? null;
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value)) {
+            throw ManagementException::invalidInput(sprintf('The parameter "%s" must be a string.', $name));
+        }
+
+        return $value;
+    }
 }

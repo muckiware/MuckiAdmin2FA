@@ -37,7 +37,9 @@
             "labelSecret": "Key for manual entry",
             "linkOpenApp": "Open in authenticator app",
             "labelCode": "6-digit code",
-            "buttonConfirm": "Set up and log in"
+            "buttonConfirm": "Set up and log in",
+            "descriptionProfile": "Scan the QR code with an authenticator app or enter the key manually. Then confirm with the 6-digit code shown.",
+            "buttonConfirmProfile": "Confirm and add"
         },
         "recoveryCodes": {
             "description": "Keep these codes in a safe place, for example a password manager. Each code lets you log in once if you cannot access your authenticator app. The codes are shown only now.",
@@ -45,6 +47,79 @@
             "labelSaved": "I have saved the codes",
             "buttonContinue": "Continue",
             "fileHeader": "Recovery codes for the Shopware administration. Each code is valid once."
+        },
+        "profile": {
+            "tabTitle": "Two-factor authentication",
+            "never": "Never",
+            "columnActions": "Actions",
+            "buttonRetry": "Reload",
+            "errorLoad": "The two-factor authentication settings could not be loaded.",
+            "errorGeneral": "The action failed. Please try again.",
+            "errorVerification": "The password confirmation has expired. Please start the action again.",
+            "status": {
+                "cardTitle": "Status",
+                "active": "Active",
+                "activeDescription": "In addition to your password, a code is requested when you log in.",
+                "notConfigured": "Not set up",
+                "notConfiguredDescription": "Two-factor authentication is not set up for your account yet. Add an authenticator app to better protect your account.",
+                "grace": "Grace period until {date}",
+                "graceNoDate": "Setup required, grace period running",
+                "graceDescription": "Two-factor authentication is mandatory for your account. Set it up before the grace period ends, otherwise your next login will require the setup.",
+                "setupRequired": "Mandatory – set up now",
+                "setupRequiredDescription": "Two-factor authentication is mandatory for your account and the grace period has ended. Set up an authenticator app now.",
+                "exempt": "Exempt (service account)",
+                "exemptDescription": "This account is exempt from mandatory two-factor authentication. No second factor is requested at login, even if methods are set up.",
+                "policyOff": "Two-factor authentication is currently switched off in this shop. Methods you set up stay stored and apply again once it is switched on."
+            },
+            "methods": {
+                "cardTitle": "Methods",
+                "columnName": "Name",
+                "columnType": "Type",
+                "columnLastUsed": "Last used",
+                "defaultName": "Authenticator app",
+                "empty": "No method is set up yet.",
+                "buttonAdd": "Add authenticator app",
+                "buttonRemove": "Remove",
+                "buttonNext": "Next",
+                "addTitle": "Add authenticator app",
+                "nameHint": "Optionally give the method a name, for example the name of the device. This helps you tell several apps apart.",
+                "labelName": "Name (optional)",
+                "notificationAdded": "The authenticator app has been added.",
+                "notificationRemoved": "The method has been removed.",
+                "removeTitle": "Remove method",
+                "removeText": "Do you really want to remove the method “{name}”? Codes from this app will no longer be accepted.",
+                "removeLastText": "This is your last method. All recovery codes and all remembered devices will be removed as well.",
+                "removeLastOptional": "Afterwards your password alone is enough to log in again.",
+                "removeLastRequired": "Two-factor authentication is mandatory for your account. You will have to set it up again at your next login."
+            },
+            "recovery": {
+                "cardTitle": "Recovery codes",
+                "remaining": "{count} unused recovery codes left.",
+                "notConfigured": "Recovery codes are available once a method is set up.",
+                "few": "Only a few codes are left. Generate new codes before they run out.",
+                "buttonRegenerate": "Generate new recovery codes",
+                "regenerateTitle": "Generate new recovery codes",
+                "regenerateText": "10 new codes will be generated. All previous codes become invalid.",
+                "modalTitle": "Your recovery codes"
+            },
+            "devices": {
+                "cardTitle": "Remembered devices",
+                "columnName": "Device",
+                "columnCreated": "Remembered on",
+                "columnLastUsed": "Last used",
+                "columnExpires": "Valid until",
+                "unknown": "Unknown device",
+                "empty": "No devices are remembered.",
+                "buttonRevoke": "Revoke",
+                "notificationRevoked": "The device has been revoked. A code will be requested there again at the next login."
+            }
+        },
+        "hint": {
+            "title": "Two-factor authentication",
+            "messageOptional": "Protect your account with two-factor authentication.",
+            "messageGrace": "Two-factor authentication is mandatory from {date}. Set it up in your profile now.",
+            "messageGraceNoDate": "Two-factor authentication will soon be mandatory for your account. Set it up in your profile now.",
+            "action": "Set up now"
         }
     }
 }

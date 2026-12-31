@@ -111,9 +111,12 @@ final readonly class TwoFactorManager
     }
 
     /**
+     * @param string|null $name optional display name of the method; trimmed, control characters removed,
+     *                          cut to Defaults::METHOD_NAME_MAX_LENGTH, empty means none
+     *
      * @return Setup
      */
-    public function startTotpSetup(string $userId, string $label): array
+    public function startTotpSetup(string $userId, string $label, ?string $name = null): array
     {
         $this->methods->deleteUnconfirmedForUserOlderThan(
             $userId,
@@ -126,7 +129,7 @@ final readonly class TwoFactorManager
             $id,
             $userId,
             MethodType::Totp->value,
-            null,
+            self::normaliseName($name),
             $this->encryptor->encrypt($secret),
             null,
             null,
@@ -135,6 +138,16 @@ final readonly class TwoFactorManager
         ));
 
         return $this->describe($id, $secret, $label);
+    }
+
+    private static function normaliseName(?string $name): ?string
+    {
+        $clean = trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', '', (string) $name));
+        if ($clean === '') {
+            return null;
+        }
+
+        return mb_substr($clean, 0, Defaults::METHOD_NAME_MAX_LENGTH);
     }
 
     /**

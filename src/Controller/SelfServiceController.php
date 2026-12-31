@@ -47,8 +47,9 @@ final class SelfServiceController extends AbstractTwoFactorController
         $this->requireUserVerified($request);
         $userId = $this->actorId($context);
         $label = $this->users->find($userId)?->label() ?? 'admin';
+        $name = $this->optionalNullableString($request, 'name');
 
-        return $this->noStore($this->manager->startTotpSetup($userId, $label));
+        return $this->noStore($this->manager->startTotpSetup($userId, $label, $name));
     }
 
     #[Route(path: self::PREFIX . '/totp/{methodId}/confirm', name: self::NAME . 'totp.confirm', defaults: ['auth_required' => true], methods: ['POST'])]

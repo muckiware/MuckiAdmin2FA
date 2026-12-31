@@ -124,6 +124,23 @@ final class SelfServiceControllerTest extends TestCase
         static::assertSame(409, $status);
     }
 
+    public function testTotpSetupStoresOptionalNameAndRejectsNonString(): void
+    {
+        $token = $this->accessToken(true);
+
+        [$status, $setup] = $this->api('POST', '/me/totp', $token, ['name' => '  Work phone ']);
+        static::assertSame(200, $status, (string) json_encode($setup));
+        static::assertSame('Work phone', $this->methodName($setup['methodId']));
+
+        [$status, $setup] = $this->api('POST', '/me/totp', $token, ['name' => null]);
+        static::assertSame(200, $status, (string) json_encode($setup));
+        static::assertNull($this->methodName($setup['methodId']));
+
+        [$status, $data] = $this->api('POST', '/me/totp', $token, ['name' => ['x']]);
+        static::assertSame(400, $status, (string) json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__INVALID_INPUT', self::errorCode($data));
+    }
+
     public function testRemoveUnknownOrMalformedMethodIdIs404(): void
     {
         $token = $this->accessToken(true);
@@ -172,6 +189,16 @@ final class SelfServiceControllerTest extends TestCase
         static::assertIsArray($claims);
 
         return array_values(array_map('strval', (array) ($claims['scopes'] ?? [])));
+    }
+
+    private function methodName(string $methodId): ?string
+    {
+        $name = $this->getContainer()->get(Connection::class)->fetchOne(
+            'SELECT name FROM mucki_admin_2fa_method WHERE id = :id',
+            ['id' => Uuid::fromHexToBytes($methodId)]
+        );
+
+        return $name === null || $name === false ? null : (string) $name;
     }
 
     private function countMethods(): int

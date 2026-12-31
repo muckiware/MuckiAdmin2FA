@@ -5,7 +5,7 @@
 >
     {% block mucki_2fa_totp_setup_intro %}
     <p class="mucki-2fa-totp-setup__description">
-        {{ $t('mucki-admin-2fa.totpSetup.description') }}
+        {{ descriptionText }}
     </p>
     {% endblock %}
 
@@ -85,7 +85,7 @@
         :disabled="!canSubmit"
         :is-loading="isLoading"
     >
-        {{ $t('mucki-admin-2fa.totpSetup.buttonConfirm') }}
+        {{ submitText }}
     </mt-button>
     {% endblock %}
 </form>

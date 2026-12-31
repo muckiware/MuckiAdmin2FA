@@ -1,0 +1,55 @@
+.mucki-2fa-profile {
+    &__card {
+        .mt-banner {
+            margin-bottom: 16px;
+        }
+    }
+
+    &__table {
+        width: 100%;
+        margin-bottom: 16px;
+        border-collapse: collapse;
+
+        th,
+        td {
+            padding: 8px 12px 8px 0;
+            text-align: left;
+            vertical-align: middle;
+            border-bottom: 1px solid var(--color-border-primary-default, #d1d9e0);
+        }
+
+        th {
+            font-weight: 600;
+        }
+    }
+
+    &__actions-cell {
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    &__method-name,
+    &__device-name {
+        word-break: break-word;
+    }
+
+    &__empty,
+    &__hint,
+    &__recovery-remaining {
+        margin-bottom: 16px;
+    }
+
+    &__sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+
+    &__modal .mt-banner {
+        margin-top: 16px;
+        margin-bottom: 0;
+    }
+}

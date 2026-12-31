@@ -12,7 +12,8 @@ const COPIED_FEEDBACK_MS = 2000;
  * The QR code is the server-rendered SVG (bacon/bacon-qr-code). It is shown as <img src="data:image/svg+xml,...">,
  * never via v-html: an SVG inside <img> cannot run scripts or reach the page.
  *
- * Props: setup {secret, svg, uri}. Emits "submit" with the 6-digit code.
+ * Props: setup {secret, svg, uri}, mode "login" (forced setup, default) or "profile" (self-service: other intro
+ * and button text). Emits "submit" with the 6-digit code.
  */
 export default {
     template,
@@ -36,6 +37,13 @@ export default {
             required: false,
             default: '',
         },
+
+        mode: {
+            type: String,
+            required: false,
+            default: 'login',
+            validator: (value) => ['login', 'profile'].includes(value),
+        },
     },
 
     data() {
@@ -47,6 +55,18 @@ export default {
     },
 
     computed: {
+        descriptionText() {
+            return this.mode === 'profile'
+                ? this.$t('mucki-admin-2fa.totpSetup.descriptionProfile')
+                : this.$t('mucki-admin-2fa.totpSetup.description');
+        },
+
+        submitText() {
+            return this.mode === 'profile'
+                ? this.$t('mucki-admin-2fa.totpSetup.buttonConfirmProfile')
+                : this.$t('mucki-admin-2fa.totpSetup.buttonConfirm');
+        },
+
         qrCodeSource() {
             const svg = typeof this.setup?.svg === 'string' ? this.setup.svg.trim() : '';
             if (!svg.startsWith('<') || !svg.includes('<svg')) {

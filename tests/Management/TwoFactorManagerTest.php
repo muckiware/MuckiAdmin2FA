@@ -38,6 +38,7 @@ use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use OTPHP\TOTP;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TwoFactorManagerTest extends TestCase
@@ -330,6 +331,27 @@ final class TwoFactorManagerTest extends TestCase
         static::assertNotSame($setup['secret'], $row->secret, 'the secret is stored encrypted');
         static::assertSame($setup['secret'], $this->encryptor->decrypt($row->secret));
         static::assertFalse($this->logger->has($setup['secret']));
+    }
+
+    /**
+     * @return iterable<string, array{0: ?string, 1: ?string}>
+     */
+    public static function methodNameProvider(): iterable
+    {
+        yield 'no name' => [null, null];
+        yield 'empty' => ['', null];
+        yield 'only spaces' => ["  \t ", null];
+        yield 'trimmed' => ['  iPhone  ', 'iPhone'];
+        yield 'control characters removed' => ["Pixel\u{0007} 8\n", 'Pixel 8'];
+        yield 'cut to max length' => [str_repeat('ä', Defaults::METHOD_NAME_MAX_LENGTH + 5), str_repeat('ä', Defaults::METHOD_NAME_MAX_LENGTH)];
+    }
+
+    #[DataProvider('methodNameProvider')]
+    public function testStartTotpSetupStoresNormalisedName(?string $name, ?string $expected): void
+    {
+        $setup = $this->manager->startTotpSetup(self::USER, 'jane', $name);
+
+        static::assertSame($expected, $this->methods->rows[$setup['methodId']]->name);
     }
 
     public function testStartTotpSetupWorksWhenOnlyANotYetImplementedMethodIsEnabled(): void

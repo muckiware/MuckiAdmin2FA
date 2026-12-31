@@ -17,6 +17,11 @@ import totpSetup from './component/mucki-2fa-totp-setup';
 import recoveryCodes from './component/mucki-2fa-recovery-codes';
 import loginOverride from './extension/sw-login-login';
 import inactivityLoginOverride from './extension/sw-inactivity-login';
+import profileIndexOverride from './extension/sw-profile-index';
+import adminMenuOverride from './extension/sw-admin-menu';
+import registerProfileRoute from './extension/sw-profile-index/route';
+import profileView from './view/mucki-2fa-profile';
+import { installHintReset } from './init/two-factor-hint';
 
 function registerServices() {
     Shopware.Service().register('muckiAdmin2faApiService', (container) => {
@@ -32,6 +37,10 @@ function registerComponents() {
     Shopware.Component.register('mucki-2fa-recovery-codes', recoveryCodes);
     Shopware.Component.override('sw-login-login', loginOverride);
     Shopware.Component.override('sw-inactivity-login', inactivityLoginOverride);
+    Shopware.Component.register('mucki-2fa-profile', profileView);
+    Shopware.Component.override('sw-profile-index', profileIndexOverride);
+    // Trigger of the post-login hint (init/two-factor-hint.js).
+    Shopware.Component.override('sw-admin-menu', adminMenuOverride);
 }
 
 if (!window.__muckiAdmin2faLoaded) {
@@ -39,5 +48,7 @@ if (!window.__muckiAdmin2faLoaded) {
 
     registerServices();
     installTokenRequestInterceptor();
+    installHintReset();
     registerComponents();
+    registerProfileRoute();
 }

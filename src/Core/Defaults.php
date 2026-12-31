@@ -27,6 +27,8 @@ final class Defaults
     public const TOTP_ISSUER = 'Shopware Administration';
     /** Unconfirmed setups older than this many days are removed when a new setup starts. */
     public const PENDING_METHOD_MAX_AGE_DAYS = 1;
+    /** Optional display name of a method (profile), longer names are cut. */
+    public const METHOD_NAME_MAX_LENGTH = 64;
 
     public const OAUTH_ERROR = 'mucki_2fa_required';
     public const OAUTH_ERROR_LOCKED = 'mucki_2fa_locked';

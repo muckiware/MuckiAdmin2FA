@@ -37,7 +37,9 @@
             "labelSecret": "Schlüssel für die manuelle Eingabe",
             "linkOpenApp": "In der Authenticator-App öffnen",
             "labelCode": "6-stelliger Code",
-            "buttonConfirm": "Einrichten und anmelden"
+            "buttonConfirm": "Einrichten und anmelden",
+            "descriptionProfile": "Scanne den QR-Code mit einer Authenticator-App oder gib den Schlüssel manuell ein. Bestätige danach mit dem angezeigten 6-stelligen Code.",
+            "buttonConfirmProfile": "Bestätigen und hinzufügen"
         },
         "recoveryCodes": {
             "description": "Bewahre diese Codes sicher auf, zum Beispiel in einem Passwort-Manager. Mit jedem Code kannst Du Dich einmal anmelden, wenn Du keinen Zugriff auf Deine Authenticator-App hast. Die Codes werden nur jetzt angezeigt.",
@@ -45,6 +47,79 @@
             "labelSaved": "Ich habe die Codes gesichert",
             "buttonContinue": "Weiter",
             "fileHeader": "Wiederherstellungscodes für die Shopware-Administration. Jeder Code ist einmal gültig."
+        },
+        "profile": {
+            "tabTitle": "Zwei-Faktor-Authentifizierung",
+            "never": "Noch nie",
+            "columnActions": "Aktionen",
+            "buttonRetry": "Erneut laden",
+            "errorLoad": "Die Einstellungen zur Zwei-Faktor-Authentifizierung konnten nicht geladen werden.",
+            "errorGeneral": "Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.",
+            "errorVerification": "Die Passwort-Bestätigung ist abgelaufen. Bitte starte die Aktion erneut.",
+            "status": {
+                "cardTitle": "Status",
+                "active": "Aktiv",
+                "activeDescription": "Bei der Anmeldung wird zusätzlich zum Passwort ein Code abgefragt.",
+                "notConfigured": "Nicht eingerichtet",
+                "notConfiguredDescription": "Für Dein Konto ist noch keine Zwei-Faktor-Authentifizierung eingerichtet. Füge eine Authenticator-App hinzu, um Dein Konto besser zu schützen.",
+                "grace": "Frist bis {date}",
+                "graceNoDate": "Einrichtung erforderlich, Frist läuft",
+                "graceDescription": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben. Richte sie vor Ablauf der Frist ein, sonst führt die nächste Anmeldung zwingend durch die Einrichtung.",
+                "setupRequired": "Pflicht – jetzt einrichten",
+                "setupRequiredDescription": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben und die Frist ist abgelaufen. Richte jetzt eine Authenticator-App ein.",
+                "exempt": "Befreit (Service-Konto)",
+                "exemptDescription": "Dieses Konto ist von der Zwei-Faktor-Pflicht befreit. Bei der Anmeldung wird kein zweiter Faktor abgefragt, auch wenn Methoden eingerichtet sind.",
+                "policyOff": "Die Zwei-Faktor-Authentifizierung ist in diesem Shop derzeit ausgeschaltet. Eingerichtete Methoden bleiben gespeichert und gelten wieder, sobald sie eingeschaltet wird."
+            },
+            "methods": {
+                "cardTitle": "Methoden",
+                "columnName": "Name",
+                "columnType": "Typ",
+                "columnLastUsed": "Zuletzt genutzt",
+                "defaultName": "Authenticator-App",
+                "empty": "Es ist noch keine Methode eingerichtet.",
+                "buttonAdd": "Authenticator-App hinzufügen",
+                "buttonRemove": "Entfernen",
+                "buttonNext": "Weiter",
+                "addTitle": "Authenticator-App hinzufügen",
+                "nameHint": "Gib der Methode optional einen Namen, zum Beispiel den Namen des Geräts. So kannst Du mehrere Apps unterscheiden.",
+                "labelName": "Name (optional)",
+                "notificationAdded": "Die Authenticator-App wurde hinzugefügt.",
+                "notificationRemoved": "Die Methode wurde entfernt.",
+                "removeTitle": "Methode entfernen",
+                "removeText": "Soll die Methode „{name}“ wirklich entfernt werden? Codes aus dieser App werden danach nicht mehr akzeptiert.",
+                "removeLastText": "Das ist Deine letzte Methode. Damit werden auch alle Wiederherstellungscodes und alle gemerkten Geräte entfernt.",
+                "removeLastOptional": "Danach reicht bei der Anmeldung wieder das Passwort.",
+                "removeLastRequired": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben. Bei der nächsten Anmeldung musst Du sie erneut einrichten."
+            },
+            "recovery": {
+                "cardTitle": "Wiederherstellungscodes",
+                "remaining": "Noch {count} unbenutzte Wiederherstellungscodes.",
+                "notConfigured": "Wiederherstellungscodes gibt es, sobald eine Methode eingerichtet ist.",
+                "few": "Es sind nur noch wenige Codes übrig. Erzeuge neue Codes, bevor sie aufgebraucht sind.",
+                "buttonRegenerate": "Wiederherstellungscodes neu erzeugen",
+                "regenerateTitle": "Wiederherstellungscodes neu erzeugen",
+                "regenerateText": "Es werden 10 neue Codes erzeugt. Alle bisherigen Codes werden damit ungültig.",
+                "modalTitle": "Deine Wiederherstellungscodes"
+            },
+            "devices": {
+                "cardTitle": "Gemerkte Geräte",
+                "columnName": "Gerät",
+                "columnCreated": "Gemerkt am",
+                "columnLastUsed": "Zuletzt genutzt",
+                "columnExpires": "Gültig bis",
+                "unknown": "Unbekanntes Gerät",
+                "empty": "Es sind keine Geräte gemerkt.",
+                "buttonRevoke": "Widerrufen",
+                "notificationRevoked": "Das Gerät wurde widerrufen. Dort wird bei der nächsten Anmeldung wieder ein Code abgefragt."
+            }
+        },
+        "hint": {
+            "title": "Zwei-Faktor-Authentifizierung",
+            "messageOptional": "Schütze Dein Konto mit Zwei-Faktor-Authentifizierung.",
+            "messageGrace": "Zwei-Faktor-Authentifizierung ist ab {date} Pflicht. Richte sie jetzt in Deinem Profil ein.",
+            "messageGraceNoDate": "Zwei-Faktor-Authentifizierung ist für Dein Konto bald Pflicht. Richte sie jetzt in Deinem Profil ein.",
+            "action": "Jetzt einrichten"
         }
     }
 }
