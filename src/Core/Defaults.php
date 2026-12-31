@@ -18,6 +18,9 @@ final class Defaults
     public const CHALLENGE_TTL_SECONDS = 300;
     public const CHALLENGE_MAX_ATTEMPTS = 5;
     public const RECOVERY_CODE_COUNT = 10;
+    public const LOCKOUT_MAX_FAILURES = 10;
+    public const LOCKOUT_WINDOW_SECONDS = 900;
+    public const LOCKOUT_DURATION_SECONDS = 900;
     public const TOTP_PERIOD = 30;
     public const TOTP_DIGITS = 6;
     public const TOTP_WINDOW = 1;

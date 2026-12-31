@@ -37,6 +37,24 @@
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
 
+        <service id="MuckiAdmin2FA\Policy\RequirementEvaluator">
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\UserStateRepository"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Device\TrustedDeviceService">
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\TrustedDeviceRepository"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Factor\LoginLockout">
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\UserStateRepository"/>
+        </service>
+
         <service id="MuckiAdmin2FA\Crypto\SecretEncryptor">
             <argument>%env(APP_SECRET)%</argument>
         </service>

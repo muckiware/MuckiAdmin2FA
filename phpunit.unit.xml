@@ -11,6 +11,9 @@
             <file>tests/Totp/TotpServiceTest.php</file>
             <file>tests/Totp/QrCodeRendererTest.php</file>
             <file>tests/Recovery/RecoveryCodeServiceTest.php</file>
+            <file>tests/Policy/RequirementEvaluatorTest.php</file>
+            <file>tests/Device/TrustedDeviceServiceTest.php</file>
+            <file>tests/Factor/LoginLockoutTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

@@ -19,7 +19,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * DBAL access to the per-user 2FA state.
  */
-final class UserStateRepository
+final class UserStateRepository implements UserStateStorage
 {
     public function __construct(
         private readonly Connection $connection,
@@ -66,6 +66,73 @@ final class UserStateRepository
                 'now' => Time::toDb($this->clock->now()),
             ]
         );
+    }
+
+    public function registerFailure(string $userId, \DateTimeImmutable $now, int $windowSeconds): int
+    {
+        $table = '`' . Schema::TABLE_USER_STATE . '`';
+        $restart = '(`failed_window_started_at` IS NULL OR `failed_window_started_at` <= :windowStart)';
+        // MySQL evaluates the SET assignments left to right: failed_attempts must come first so that
+        // both conditions read the old value of failed_window_started_at.
+        $this->connection->executeStatement(
+            'INSERT INTO ' . $table . ' (`user_id`, `failed_attempts`, `failed_window_started_at`, `created_at`)
+             VALUES (:userId, 1, :now, :now)
+             ON DUPLICATE KEY UPDATE
+                `failed_attempts` = IF(' . $restart . ', 1, `failed_attempts` + 1),
+                `failed_window_started_at` = IF(' . $restart . ', :now, `failed_window_started_at`),
+                `updated_at` = :now',
+            [
+                'userId' => Uuid::fromHexToBytes($userId),
+                'now' => Time::toDb($now),
+                'windowStart' => Time::toDb($now->modify('-' . $windowSeconds . ' seconds')),
+            ]
+        );
+
+        return (int) $this->connection->fetchOne(
+            'SELECT `failed_attempts` FROM ' . $table . ' WHERE `user_id` = :userId',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+    }
+
+    public function lockUntil(string $userId, \DateTimeImmutable $until): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO `' . Schema::TABLE_USER_STATE . '` (`user_id`, `locked_until`, `created_at`)
+             VALUES (:userId, :until, :now)
+             ON DUPLICATE KEY UPDATE `locked_until` = VALUES(`locked_until`), `updated_at` = VALUES(`created_at`)',
+            [
+                'userId' => Uuid::fromHexToBytes($userId),
+                'until' => Time::toDb($until),
+                'now' => Time::toDb($this->clock->now()),
+            ]
+        );
+    }
+
+    public function resetFailures(string $userId): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_USER_STATE . '`
+             SET `failed_attempts` = 0, `failed_window_started_at` = NULL, `locked_until` = NULL, `updated_at` = :now
+             WHERE `user_id` = :userId',
+            ['userId' => Uuid::fromHexToBytes($userId), 'now' => Time::toDb($this->clock->now())]
+        );
+    }
+
+    public function startGraceIfMissing(string $userId, \DateTimeImmutable $now): \DateTimeImmutable
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO `' . Schema::TABLE_USER_STATE . '` (`user_id`, `grace_started_at`, `created_at`)
+             VALUES (:userId, :now, :now)
+             ON DUPLICATE KEY UPDATE
+                `grace_started_at` = COALESCE(`grace_started_at`, VALUES(`grace_started_at`))',
+            ['userId' => Uuid::fromHexToBytes($userId), 'now' => Time::toDb($now)]
+        );
+        $stored = $this->connection->fetchOne(
+            'SELECT `grace_started_at` FROM `' . Schema::TABLE_USER_STATE . '` WHERE `user_id` = :userId',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+
+        return Time::fromDbOrNull($stored) ?? $now;
     }
 
     /**

@@ -19,7 +19,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * DBAL access to the second factor methods of the users.
  */
-final class MethodRepository
+final class MethodRepository implements MethodStorage
 {
     public function __construct(
         private readonly Connection $connection,

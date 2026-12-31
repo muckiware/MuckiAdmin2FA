@@ -18,7 +18,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * DBAL access to the remembered devices.
  */
-final class TrustedDeviceRepository
+final class TrustedDeviceRepository implements TrustedDeviceStorage
 {
     public function __construct(private readonly Connection $connection)
     {

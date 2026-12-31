@@ -1,0 +1,43 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\Persistence;
+
+/**
+ * Storage contract for the per-user state (seam for unit tests). The lockout and grace methods are atomic.
+ */
+interface UserStateStorage
+{
+    public function get(string $userId): UserState;
+
+    public function save(UserState $state): void;
+
+    /**
+     * Counts a failed attempt atomically; restarts the counter if the window has elapsed.
+     *
+     * @return int the current number of failed attempts in the window
+     */
+    public function registerFailure(string $userId, \DateTimeImmutable $now, int $windowSeconds): int;
+
+    public function lockUntil(string $userId, \DateTimeImmutable $until): void;
+
+    /**
+     * Sets failed_attempts = 0, the window and locked_until to NULL.
+     */
+    public function resetFailures(string $userId): void;
+
+    /**
+     * Sets grace_started_at only if it is still empty, never touching other columns.
+     *
+     * @return \DateTimeImmutable the stored grace start
+     */
+    public function startGraceIfMissing(string $userId, \DateTimeImmutable $now): \DateTimeImmutable;
+}

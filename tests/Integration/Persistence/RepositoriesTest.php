@@ -115,6 +115,51 @@ final class RepositoriesTest extends TestCase
         static::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_user_state'));
     }
 
+    public function testRegisterFailureCountsWithinWindowAndRestartsAfter(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $t0 = new \DateTimeImmutable('2026-06-15 12:00:00.000', new \DateTimeZone('UTC'));
+
+        static::assertSame(1, $repository->registerFailure($this->userId, $t0, 900));
+        static::assertSame(2, $repository->registerFailure($this->userId, $t0->modify('+10 minutes'), 900));
+        static::assertSame(3, $repository->registerFailure($this->userId, $t0->modify('+14 minutes'), 900));
+        $state = $repository->get($this->userId);
+        static::assertSame(3, $state->failedAttempts);
+        static::assertEquals($t0, $state->failedWindowStartedAt);
+
+        $t1 = $t0->modify('+15 minutes');
+        static::assertSame(1, $repository->registerFailure($this->userId, $t1, 900));
+        static::assertEquals($t1, $repository->get($this->userId)->failedWindowStartedAt);
+        static::assertSame(2, $repository->registerFailure($this->userId, $t1->modify('+1 minute'), 900));
+    }
+
+    public function testResetFailuresClearsLock(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('2026-06-15 12:00:00.000', new \DateTimeZone('UTC'));
+        $repository->registerFailure($this->userId, $now, 900);
+        $repository->lockUntil($this->userId, $now->modify('+15 minutes'));
+        static::assertEquals($now->modify('+15 minutes'), $repository->get($this->userId)->lockedUntil);
+
+        $repository->resetFailures($this->userId);
+        $state = $repository->get($this->userId);
+        static::assertSame(0, $state->failedAttempts);
+        static::assertNull($state->failedWindowStartedAt);
+        static::assertNull($state->lockedUntil);
+    }
+
+    public function testStartGraceIfMissingKeepsFirstValueAndOtherColumns(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $first = new \DateTimeImmutable('2026-06-01 08:00:00.000', new \DateTimeZone('UTC'));
+        $now = new \DateTimeImmutable('2026-06-15 12:00:00.000', new \DateTimeZone('UTC'));
+        $repository->registerFailure($this->userId, $now, 900);
+
+        static::assertEquals($first, $repository->startGraceIfMissing($this->userId, $first));
+        static::assertEquals($first, $repository->startGraceIfMissing($this->userId, $now));
+        static::assertSame(1, $repository->get($this->userId)->failedAttempts);
+    }
+
     public function testChallengeAttemptsIncrementAtomically(): void
     {
         $repository = new ChallengeRepository($this->connection, new Clock());
