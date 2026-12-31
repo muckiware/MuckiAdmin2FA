@@ -1,0 +1,23 @@
+{% block sw_login_login %}
+<div
+    v-if="muckiTwoFactor"
+    class="sw-login-login mucki-2fa-login"
+>
+    <mucki-2fa-login-step
+        :challenge="muckiTwoFactor"
+        @authenticated="muckiOnTwoFactorAuthenticated"
+        @cancel="muckiOnTwoFactorCancel"
+    />
+</div>
+<template v-else>
+    <mt-banner
+        v-if="muckiTwoFactorNotice"
+        class="mucki-2fa-login__notice"
+        :variant="muckiTwoFactorNotice.variant"
+        :closable="false"
+    >
+        {{ $t(muckiTwoFactorNotice.key, muckiTwoFactorNotice.params) }}
+    </mt-banner>
+    {% parent %}
+</template>
+{% endblock %}

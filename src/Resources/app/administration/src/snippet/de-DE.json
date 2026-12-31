@@ -1,0 +1,50 @@
+{
+    "mucki-admin-2fa": {
+        "general": {
+            "copy": "Kopieren",
+            "copied": "Kopiert"
+        },
+        "login": {
+            "headline": "Zwei-Faktor-Authentifizierung",
+            "headlineSetup": "Zwei-Faktor-Authentifizierung einrichten",
+            "headlineRecoveryCodes": "Deine Wiederherstellungscodes",
+            "descriptionCode": "Gib den 6-stelligen Code aus Deiner Authenticator-App ein.",
+            "descriptionRecovery": "Gib einen Deiner Wiederherstellungscodes ein. Jeder Code funktioniert nur einmal.",
+            "labelCode": "Code",
+            "labelRecoveryCode": "Wiederherstellungscode",
+            "labelRememberDevice": "Dieses Gerät für {days} Tage merken",
+            "buttonVerify": "Bestätigen",
+            "buttonUseRecoveryCode": "Wiederherstellungscode verwenden",
+            "buttonUseAuthenticator": "Code aus der Authenticator-App verwenden",
+            "buttonBackToLogin": "Zurück zur Anmeldung",
+            "method": {
+                "totp": "Authenticator-App",
+                "recovery": "Wiederherstellungscode"
+            },
+            "errorInvalidCode": "Der Code ist ungültig. Bitte versuche es erneut.",
+            "errorThrottled": "Zu viele Versuche. Bitte warte einen Moment und versuche es dann erneut.",
+            "errorLocked": "Zu viele Fehlversuche. Bitte versuche es in {minutes} Minuten erneut.",
+            "errorChallengeExpired": "Die Anmeldung ist abgelaufen. Bitte melde Dich erneut an.",
+            "errorChallengeExhausted": "Zu viele falsche Codes für diese Anmeldung. Bitte melde Dich erneut an.",
+            "errorChallengeInvalid": "Diese Anmeldung ist nicht mehr gültig. Bitte melde Dich erneut an.",
+            "errorGeneral": "Bei der Anmeldung ist ein Fehler aufgetreten. Bitte versuche es erneut.",
+            "errorSetupFailed": "Die Einrichtung konnte nicht gestartet werden. Bitte melde Dich erneut an.",
+            "noticeRelogin": "Bitte melde Dich erneut an. Für Dein Konto ist ein zweiter Faktor erforderlich."
+        },
+        "totpSetup": {
+            "description": "Für Dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Scanne den QR-Code mit einer Authenticator-App oder gib den Schlüssel manuell ein. Bestätige danach mit dem angezeigten 6-stelligen Code.",
+            "altQrCode": "QR-Code für die Authenticator-App",
+            "labelSecret": "Schlüssel für die manuelle Eingabe",
+            "linkOpenApp": "In der Authenticator-App öffnen",
+            "labelCode": "6-stelliger Code",
+            "buttonConfirm": "Einrichten und anmelden"
+        },
+        "recoveryCodes": {
+            "description": "Bewahre diese Codes sicher auf, zum Beispiel in einem Passwort-Manager. Mit jedem Code kannst Du Dich einmal anmelden, wenn Du keinen Zugriff auf Deine Authenticator-App hast. Die Codes werden nur jetzt angezeigt.",
+            "buttonDownload": "Herunterladen (.txt)",
+            "labelSaved": "Ich habe die Codes gesichert",
+            "buttonContinue": "Weiter",
+            "fileHeader": "Wiederherstellungscodes für die Shopware-Administration. Jeder Code ist einmal gültig."
+        }
+    }
+}

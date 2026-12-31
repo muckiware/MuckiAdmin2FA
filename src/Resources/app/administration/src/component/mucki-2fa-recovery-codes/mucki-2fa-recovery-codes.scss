@@ -1,0 +1,33 @@
+.mucki-2fa-recovery-codes {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    &__list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 16px;
+        margin: 0;
+        padding: 12px 12px 12px 36px;
+        border-radius: 4px;
+        background: var(--color-elevation-surface-sunken, #f0f2f5);
+
+        code {
+            font-family: monospace;
+            font-size: 14px;
+            letter-spacing: 1px;
+            user-select: all;
+        }
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .mt-banner,
+    .mt-checkbox {
+        margin-bottom: 0;
+    }
+}

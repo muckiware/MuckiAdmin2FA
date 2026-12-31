@@ -1,0 +1,50 @@
+{
+    "mucki-admin-2fa": {
+        "general": {
+            "copy": "Copy",
+            "copied": "Copied"
+        },
+        "login": {
+            "headline": "Two-factor authentication",
+            "headlineSetup": "Set up two-factor authentication",
+            "headlineRecoveryCodes": "Your recovery codes",
+            "descriptionCode": "Enter the 6-digit code from your authenticator app.",
+            "descriptionRecovery": "Enter one of your recovery codes. Each code works only once.",
+            "labelCode": "Code",
+            "labelRecoveryCode": "Recovery code",
+            "labelRememberDevice": "Remember this device for {days} days",
+            "buttonVerify": "Verify",
+            "buttonUseRecoveryCode": "Use a recovery code",
+            "buttonUseAuthenticator": "Use a code from the authenticator app",
+            "buttonBackToLogin": "Back to login",
+            "method": {
+                "totp": "Authenticator app",
+                "recovery": "Recovery code"
+            },
+            "errorInvalidCode": "The code is invalid. Please try again.",
+            "errorThrottled": "Too many attempts. Please wait a moment and try again.",
+            "errorLocked": "Too many failed attempts. Please try again in {minutes} minutes.",
+            "errorChallengeExpired": "The login has expired. Please log in again.",
+            "errorChallengeExhausted": "Too many wrong codes for this login. Please log in again.",
+            "errorChallengeInvalid": "This login is no longer valid. Please log in again.",
+            "errorGeneral": "An error occurred during login. Please try again.",
+            "errorSetupFailed": "The setup could not be started. Please log in again.",
+            "noticeRelogin": "Please log in again. Your account requires a second factor."
+        },
+        "totpSetup": {
+            "description": "Two-factor authentication is mandatory for your account. Scan the QR code with an authenticator app or enter the key manually. Then confirm with the 6-digit code shown.",
+            "altQrCode": "QR code for the authenticator app",
+            "labelSecret": "Key for manual entry",
+            "linkOpenApp": "Open in authenticator app",
+            "labelCode": "6-digit code",
+            "buttonConfirm": "Set up and log in"
+        },
+        "recoveryCodes": {
+            "description": "Keep these codes in a safe place, for example a password manager. Each code lets you log in once if you cannot access your authenticator app. The codes are shown only now.",
+            "buttonDownload": "Download (.txt)",
+            "labelSaved": "I have saved the codes",
+            "buttonContinue": "Continue",
+            "fileHeader": "Recovery codes for the Shopware administration. Each code is valid once."
+        }
+    }
+}

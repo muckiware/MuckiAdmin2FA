@@ -1,0 +1,66 @@
+{% block mucki_2fa_recovery_codes %}
+<div class="mucki-2fa-recovery-codes">
+    {% block mucki_2fa_recovery_codes_description %}
+    <mt-banner
+        class="mucki-2fa-recovery-codes__hint"
+        variant="attention"
+        :closable="false"
+    >
+        {{ $t('mucki-admin-2fa.recoveryCodes.description') }}
+    </mt-banner>
+    {% endblock %}
+
+    {% block mucki_2fa_recovery_codes_list %}
+    <ol class="mucki-2fa-recovery-codes__list">
+        <li
+            v-for="code in codes"
+            :key="code"
+        >
+            <code>{{ code }}</code>
+        </li>
+    </ol>
+    {% endblock %}
+
+    {% block mucki_2fa_recovery_codes_actions %}
+    <div class="mucki-2fa-recovery-codes__actions">
+        <mt-button
+            class="mucki-2fa-recovery-codes__copy"
+            size="small"
+            variant="secondary"
+            @click="onCopy"
+        >
+            {{ copied ? $t('mucki-admin-2fa.general.copied') : $t('mucki-admin-2fa.general.copy') }}
+        </mt-button>
+        <mt-button
+            class="mucki-2fa-recovery-codes__download"
+            size="small"
+            variant="secondary"
+            @click="onDownload"
+        >
+            {{ $t('mucki-admin-2fa.recoveryCodes.buttonDownload') }}
+        </mt-button>
+    </div>
+    {% endblock %}
+
+    {% block mucki_2fa_recovery_codes_confirm %}
+    <mt-checkbox
+        class="mucki-2fa-recovery-codes__saved"
+        :checked="saved"
+        :label="$t('mucki-admin-2fa.recoveryCodes.labelSaved')"
+        @update:checked="saved = $event"
+    />
+
+    <mt-button
+        class="mucki-2fa-recovery-codes__continue"
+        variant="primary"
+        size="default"
+        :block="true"
+        :disabled="!saved || isLoading"
+        :is-loading="isLoading"
+        @click="onConfirm"
+    >
+        {{ $t('mucki-admin-2fa.recoveryCodes.buttonContinue') }}
+    </mt-button>
+    {% endblock %}
+</div>
+{% endblock %}

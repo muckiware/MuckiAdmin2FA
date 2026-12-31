@@ -218,5 +218,11 @@
             <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
             <tag name="console.command"/>
         </service>
+
+        <service id="MuckiAdmin2FA\Twig\AdminBundleAssetsExtension">
+            <argument type="service" id="kernel"/>
+            <argument type="service" id="shopware.asset.asset"/>
+            <tag name="twig.extension"/>
+        </service>
     </services>
 </container>
