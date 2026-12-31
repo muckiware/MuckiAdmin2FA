@@ -74,13 +74,15 @@ final class MethodRepository implements MethodStorage
         );
     }
 
-    public function markUsed(string $methodId, int $step): void
+    public function markUsed(string $methodId, int $step): bool
     {
-        $this->connection->update(
-            Schema::TABLE_METHOD,
-            ['last_used_step' => $step, 'last_used_at' => Time::toDb($this->clock->now())],
-            ['id' => Uuid::fromHexToBytes($methodId)]
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_METHOD . '` SET `last_used_step` = :step, `last_used_at` = :now'
+            . ' WHERE `id` = :id AND (`last_used_step` IS NULL OR `last_used_step` < :step)',
+            ['step' => $step, 'now' => Time::toDb($this->clock->now()), 'id' => Uuid::fromHexToBytes($methodId)]
         );
+
+        return $affected === 1;
     }
 
     public function delete(string $userId, string $methodId): void

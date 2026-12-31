@@ -160,7 +160,7 @@ final class RepositoriesTest extends TestCase
         static::assertSame(1, $repository->get($this->userId)->failedAttempts);
     }
 
-    public function testChallengeAttemptsIncrementAtomically(): void
+    public function testChallengeAttemptsAreReserved(): void
     {
         $repository = new ChallengeRepository($this->connection, new Clock());
         $id = Uuid::randomHex();
@@ -168,8 +168,8 @@ final class RepositoriesTest extends TestCase
         $expires = new \DateTimeImmutable('+5 minutes', new \DateTimeZone('UTC'));
         $repository->insert(new ChallengeRecord($id, $hash, $this->userId, 'administration', ['write', 'admin'], 'login', null, 0, $expires, null, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
 
-        static::assertSame(1, $repository->incrementAttempts($id));
-        static::assertSame(2, $repository->incrementAttempts($id));
+        static::assertTrue($repository->reserveAttempt($id, 5));
+        static::assertTrue($repository->reserveAttempt($id, 5));
 
         $found = $repository->findByTokenHash($hash);
         static::assertNotNull($found);
@@ -178,13 +178,56 @@ final class RepositoriesTest extends TestCase
         static::assertSame('login', $found->purpose);
         static::assertNull($found->consumedAt);
 
-        $repository->markConsumed($id);
+        static::assertTrue($repository->markConsumed($id));
         $methodId = Uuid::randomHex();
         $repository->setPendingMethod($id, $methodId);
         $found = $repository->findByTokenHash($hash);
         static::assertNotNull($found?->consumedAt);
         static::assertSame($methodId, $found->pendingMethodId);
         static::assertNull($repository->findByTokenHash(hash('sha256', 'other')));
+    }
+
+    public function testReserveAttemptStopsAtMax(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $id = Uuid::randomHex();
+        $repository->insert(new ChallengeRecord($id, hash('sha256', 'max'), $this->userId, 'administration', ['write'], 'login', null, 0, $now->modify('+5 minutes'), null, $now));
+
+        for ($i = 0; $i < 5; ++$i) {
+            static::assertTrue($repository->reserveAttempt($id, 5));
+        }
+        static::assertFalse($repository->reserveAttempt($id, 5));
+        static::assertSame(5, $repository->findByTokenHash(hash('sha256', 'max'))?->attempts);
+
+        $consumed = Uuid::randomHex();
+        $repository->insert(new ChallengeRecord($consumed, hash('sha256', 'cons'), $this->userId, 'administration', ['write'], 'login', null, 0, $now->modify('+5 minutes'), null, $now));
+        $repository->markConsumed($consumed);
+        static::assertFalse($repository->reserveAttempt($consumed, 5));
+    }
+
+    public function testChallengeMarkConsumedIsConditional(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        $id = Uuid::randomHex();
+        $expires = new \DateTimeImmutable('+5 minutes', new \DateTimeZone('UTC'));
+        $repository->insert(new ChallengeRecord($id, hash('sha256', 'once'), $this->userId, 'administration', ['write'], 'login', null, 0, $expires, null, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+
+        static::assertTrue($repository->markConsumed($id));
+        static::assertFalse($repository->markConsumed($id));
+    }
+
+    public function testMethodMarkUsedRejectsOlderOrEqualStep(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $methodId = Uuid::randomHex();
+        $repository->insert(new MethodRecord($methodId, $this->userId, 'totp', null, 'enc-blob', null, null, null, new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
+
+        static::assertTrue($repository->markUsed($methodId, 100));
+        static::assertFalse($repository->markUsed($methodId, 100));
+        static::assertFalse($repository->markUsed($methodId, 99));
+        static::assertTrue($repository->markUsed($methodId, 101));
+        static::assertSame(101, $repository->find($this->userId, $methodId)?->lastUsedStep);
     }
 
     public function testTrustedDeviceFindValidIgnoresExpired(): void

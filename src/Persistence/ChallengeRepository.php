@@ -19,7 +19,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
 /**
  * DBAL access to the login and setup challenges.
  */
-final class ChallengeRepository
+final class ChallengeRepository implements ChallengeStorage
 {
     public function __construct(
         private readonly Connection $connection,
@@ -55,28 +55,27 @@ final class ChallengeRepository
     }
 
     /**
-     * Increments in a single UPDATE (atomic) and returns the new value.
+     * Single conditional UPDATE: the attempt limit holds under concurrency.
      */
-    public function incrementAttempts(string $id): int
+    public function reserveAttempt(string $id, int $max): bool
     {
-        $bytes = Uuid::fromHexToBytes($id);
-        $this->connection->executeStatement(
-            'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `attempts` = `attempts` + 1 WHERE `id` = :id',
-            ['id' => $bytes]
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `attempts` = `attempts` + 1'
+            . ' WHERE `id` = :id AND `attempts` < :max AND `consumed_at` IS NULL',
+            ['id' => Uuid::fromHexToBytes($id), 'max' => $max]
         );
 
-        return (int) $this->connection->fetchOne(
-            'SELECT `attempts` FROM `' . Schema::TABLE_CHALLENGE . '` WHERE `id` = :id',
-            ['id' => $bytes]
-        );
+        return $affected === 1;
     }
 
-    public function markConsumed(string $id): void
+    public function markConsumed(string $id): bool
     {
-        $this->connection->executeStatement(
-            'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `consumed_at` = :now WHERE `id` = :id',
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `consumed_at` = :now WHERE `id` = :id AND `consumed_at` IS NULL',
             ['now' => Time::toDb($this->clock->now()), 'id' => Uuid::fromHexToBytes($id)]
         );
+
+        return $affected === 1;
     }
 
     public function setPendingMethod(string $id, string $methodId): void

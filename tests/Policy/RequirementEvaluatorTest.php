@@ -14,12 +14,12 @@ namespace MuckiAdmin2FA\tests\Policy;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Core\Policy;
 use MuckiAdmin2FA\Persistence\MethodRecord;
-use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\Requirement;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\Service\Settings;
+use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use PHPUnit\Framework\TestCase;
 
@@ -56,17 +56,7 @@ final class RequirementEvaluatorTest extends TestCase
             static fn (string $type): MethodRecord => new MethodRecord('m' . $type, self::USER, $type, null, 'x', self::now(), null, null, self::now()),
             $confirmedTypes
         );
-        $methods = new class ($records) implements MethodStorage {
-            /** @param list<MethodRecord> $records */
-            public function __construct(private readonly array $records)
-            {
-            }
-
-            public function listConfirmed(string $userId): array
-            {
-                return $this->records;
-            }
-        };
+        $methods = new InMemoryMethodStorage($records);
 
         return new RequirementEvaluator($settings, $clock, $methods, $this->states);
     }

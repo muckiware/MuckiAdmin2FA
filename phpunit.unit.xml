@@ -14,6 +14,8 @@
             <file>tests/Policy/RequirementEvaluatorTest.php</file>
             <file>tests/Device/TrustedDeviceServiceTest.php</file>
             <file>tests/Factor/LoginLockoutTest.php</file>
+            <file>tests/Challenge/ChallengeServiceTest.php</file>
+            <file>tests/Factor/FactorVerifierTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

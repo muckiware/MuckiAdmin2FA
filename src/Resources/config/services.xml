@@ -66,5 +66,22 @@
         <service id="MuckiAdmin2FA\Recovery\RecoveryCodeService">
             <argument type="service" id="MuckiAdmin2FA\Persistence\RecoveryCodeRepository"/>
         </service>
+
+        <service id="MuckiAdmin2FA\Challenge\ChallengeService">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\ChallengeRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Factor\FactorVerifier">
+            <argument type="service" id="MuckiAdmin2FA\Challenge\ChallengeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Crypto\SecretEncryptor"/>
+            <argument type="service" id="MuckiAdmin2FA\Totp\TotpService"/>
+            <argument type="service" id="MuckiAdmin2FA\Recovery\RecoveryCodeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Factor\LoginLockout"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
     </services>
 </container>
