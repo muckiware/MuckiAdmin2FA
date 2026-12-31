@@ -25,6 +25,20 @@ interface MethodStorage
 
     public function confirm(string $methodId): void;
 
+    public function insert(MethodRecord $m): void;
+
+    public function delete(string $userId, string $methodId): void;
+
+    /**
+     * Removes confirmed and pending methods of the user.
+     */
+    public function deleteAllForUser(string $userId): void;
+
+    /**
+     * Removes the unconfirmed methods of this user that were created before $t.
+     */
+    public function deleteUnconfirmedForUserOlderThan(string $userId, \DateTimeImmutable $t): void;
+
     /**
      * @return bool true only if $step is newer than the stored last used step (atomic, replay guard)
      */

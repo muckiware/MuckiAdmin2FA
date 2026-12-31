@@ -108,6 +108,23 @@ final class UserStateRepository implements UserStateStorage
         );
     }
 
+    public function setExempt(string $userId, bool $exempt, ?string $byUserId, \DateTimeImmutable $now): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO `' . Schema::TABLE_USER_STATE . '` (`user_id`, `exempt`, `exempt_by`, `exempt_at`, `created_at`)
+             VALUES (:userId, :exempt, :by, :at, :now)
+             ON DUPLICATE KEY UPDATE `exempt` = VALUES(`exempt`), `exempt_by` = VALUES(`exempt_by`),
+                `exempt_at` = VALUES(`exempt_at`), `updated_at` = VALUES(`created_at`)',
+            [
+                'userId' => Uuid::fromHexToBytes($userId),
+                'exempt' => $exempt ? 1 : 0,
+                'by' => $byUserId === null ? null : Uuid::fromHexToBytes($byUserId),
+                'at' => Time::toDb($now),
+                'now' => Time::toDb($now),
+            ]
+        );
+    }
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void
     {
         $this->connection->executeStatement(

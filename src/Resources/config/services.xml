@@ -161,5 +161,62 @@
         <service id="MuckiAdmin2FA\OAuth\TwoFactorErrorSubscriber">
             <tag name="kernel.event_subscriber"/>
         </service>
+        <service id="MuckiAdmin2FA\Management\DbalUserDirectory">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Management\UserDirectory" alias="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+
+        <service id="MuckiAdmin2FA\Management\TwoFactorManager">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Recovery\RecoveryCodeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Device\TrustedDeviceService"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\ChallengeRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Challenge\ChallengeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\UserStateRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Policy\RequirementEvaluator"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Crypto\SecretEncryptor"/>
+            <argument type="service" id="MuckiAdmin2FA\Totp\TotpService"/>
+            <argument type="service" id="MuckiAdmin2FA\Totp\QrCodeRenderer"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Controller\SelfServiceController" public="true">
+            <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
+
+        <service id="MuckiAdmin2FA\Controller\ChallengeSetupController" public="true">
+            <argument type="service" id="MuckiAdmin2FA\Challenge\ChallengeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
+
+        <service id="MuckiAdmin2FA\Controller\UserAdminController" public="true">
+            <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <call method="setContainer">
+                <argument type="service" id="service_container"/>
+            </call>
+        </service>
+
+        <service id="MuckiAdmin2FA\Command\ResetCommand">
+            <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+            <tag name="console.command"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Command\StatusCommand">
+            <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+            <tag name="console.command"/>
+        </service>
     </services>
 </container>

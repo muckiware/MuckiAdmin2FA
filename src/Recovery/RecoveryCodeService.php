@@ -61,6 +61,11 @@ final class RecoveryCodeService
         return false;
     }
 
+    public function deleteAll(string $userId): void
+    {
+        $this->repository->deleteAllForUser($userId);
+    }
+
     public function remaining(string $userId): int
     {
         return count($this->repository->listUnused($userId));

@@ -33,4 +33,9 @@ interface ChallengeStorage
     public function markConsumed(string $id): bool;
 
     public function setPendingMethod(string $id, string $methodId): void;
+
+    /**
+     * Deletes the unconsumed challenges of the user (login and setup).
+     */
+    public function deleteOpenForUser(string $userId): void;
 }

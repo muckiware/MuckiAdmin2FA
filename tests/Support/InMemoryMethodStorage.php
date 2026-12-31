@@ -50,6 +50,31 @@ final class InMemoryMethodStorage implements MethodStorage
         $this->replace($methodId, ['confirmedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]);
     }
 
+    public function insert(MethodRecord $m): void
+    {
+        $this->rows[$m->id] = $m;
+    }
+
+    public function delete(string $userId, string $methodId): void
+    {
+        if (($this->rows[$methodId]->userId ?? null) === $userId) {
+            unset($this->rows[$methodId]);
+        }
+    }
+
+    public function deleteAllForUser(string $userId): void
+    {
+        $this->rows = array_filter($this->rows, static fn (MethodRecord $r): bool => $r->userId !== $userId);
+    }
+
+    public function deleteUnconfirmedForUserOlderThan(string $userId, \DateTimeImmutable $t): void
+    {
+        $this->rows = array_filter(
+            $this->rows,
+            static fn (MethodRecord $r): bool => !($r->userId === $userId && $r->confirmedAt === null && $r->createdAt < $t)
+        );
+    }
+
     public function markUsed(string $methodId, int $step): bool
     {
         $last = $this->rows[$methodId]->lastUsedStep;

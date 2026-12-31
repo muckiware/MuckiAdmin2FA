@@ -32,6 +32,11 @@ interface UserStateStorage
      */
     public function setPreferredMethod(string $userId, string $method): void;
 
+    /**
+     * Sets the service-account flag only, never touching other columns.
+     */
+    public function setExempt(string $userId, bool $exempt, ?string $byUserId, \DateTimeImmutable $now): void;
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void;
 
     /**

@@ -138,4 +138,23 @@ final class RequirementEvaluatorTest extends TestCase
         static::assertSame(Requirement::SetupRequired, $this->evaluator(Policy::Required, 7)->evaluate(self::USER));
         static::assertEquals($started, $this->states->get(self::USER)->graceStartedAt);
     }
+
+    public function testPeekNeverStartsGrace(): void
+    {
+        $evaluator = $this->evaluator(Policy::Required, 7);
+
+        static::assertSame(Requirement::GraceHint, $evaluator->peek(self::USER));
+        static::assertNull($this->states->get(self::USER)->graceStartedAt);
+    }
+
+    public function testPeekMatchesEvaluateWithStartedGrace(): void
+    {
+        $this->seedState(self::now()->modify('-8 days'));
+        static::assertSame(Requirement::SetupRequired, $this->evaluator(Policy::Required, 7)->peek(self::USER));
+
+        $this->seedState(self::now()->modify('-2 days'));
+        static::assertSame(Requirement::GraceHint, $this->evaluator(Policy::Required, 7)->peek(self::USER));
+        static::assertSame(Requirement::Challenge, $this->evaluator(Policy::Required, 7, ['totp'])->peek(self::USER));
+        static::assertSame(Requirement::NotRequired, $this->evaluator(Policy::Off, 7)->peek(self::USER));
+    }
 }

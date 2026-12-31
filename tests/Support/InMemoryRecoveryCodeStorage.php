@@ -29,6 +29,11 @@ final class InMemoryRecoveryCodeStorage implements RecoveryCodeStorage
         }
     }
 
+    public function deleteAllForUser(string $userId): void
+    {
+        $this->rows = [];
+    }
+
     public function listUnused(string $userId): array
     {
         $out = [];

@@ -30,7 +30,24 @@ final readonly class RequirementEvaluator
     ) {
     }
 
+    /**
+     * Login decision. Starts the grace period of the user if it has not started yet, so it must only be
+     * called from the login (after the password was verified).
+     */
     public function evaluate(string $userId): Requirement
+    {
+        return $this->decide($userId, true);
+    }
+
+    /**
+     * Same result as evaluate(), but never writes: a not yet started grace period counts as running.
+     */
+    public function peek(string $userId): Requirement
+    {
+        return $this->decide($userId, false);
+    }
+
+    private function decide(string $userId, bool $startGrace): Requirement
     {
         $policy = $this->settings->getPolicy();
         if ($policy === Policy::Off || $this->states->get($userId)->exempt) {
@@ -46,13 +63,18 @@ final readonly class RequirementEvaluator
             return Requirement::GraceHint;
         }
 
-        return $this->evaluateGrace($userId);
+        return $this->evaluateGrace($userId, $startGrace);
     }
 
-    private function evaluateGrace(string $userId): Requirement
+    private function evaluateGrace(string $userId, bool $startGrace): Requirement
     {
         $now = $this->clock->now();
-        $started = $this->states->startGraceIfMissing($userId, $now);
+        $started = $startGrace
+            ? $this->states->startGraceIfMissing($userId, $now)
+            : $this->states->get($userId)->graceStartedAt;
+        if ($started === null) {
+            return Requirement::GraceHint;
+        }
         $graceEnd = $started->modify('+' . $this->settings->getGracePeriodDays() . ' days');
 
         return $now < $graceEnd ? Requirement::GraceHint : Requirement::SetupRequired;

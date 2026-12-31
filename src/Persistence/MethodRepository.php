@@ -98,6 +98,14 @@ final class MethodRepository implements MethodStorage
         $this->connection->delete(Schema::TABLE_METHOD, ['user_id' => Uuid::fromHexToBytes($userId)]);
     }
 
+    public function deleteUnconfirmedForUserOlderThan(string $userId, \DateTimeImmutable $t): void
+    {
+        $this->connection->executeStatement(
+            'DELETE FROM `' . Schema::TABLE_METHOD . '` WHERE `user_id` = :userId AND `confirmed_at` IS NULL AND `created_at` < :t',
+            ['userId' => Uuid::fromHexToBytes($userId), 't' => Time::toDb($t)]
+        );
+    }
+
     public function deleteUnconfirmedOlderThan(\DateTimeImmutable $t): void
     {
         $this->connection->executeStatement(

@@ -163,6 +163,26 @@ final class FactorVerifierTest extends TestCase
             {
                 return $this->inner->markUsed($methodId, $step);
             }
+
+            public function insert(MethodRecord $m): void
+            {
+                $this->inner->insert($m);
+            }
+
+            public function delete(string $userId, string $methodId): void
+            {
+                $this->inner->delete($userId, $methodId);
+            }
+
+            public function deleteAllForUser(string $userId): void
+            {
+                $this->inner->deleteAllForUser($userId);
+            }
+
+            public function deleteUnconfirmedForUserOlderThan(string $userId, \DateTimeImmutable $t): void
+            {
+                $this->inner->deleteUnconfirmedForUserOlderThan($userId, $t);
+            }
         };
         $verifier = new FactorVerifier(
             $this->challengeService,

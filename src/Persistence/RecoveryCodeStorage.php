@@ -30,4 +30,6 @@ interface RecoveryCodeStorage
      * @return bool true only if the code was unused and is now marked used
      */
     public function markUsed(string $id): bool;
+
+    public function deleteAllForUser(string $userId): void;
 }

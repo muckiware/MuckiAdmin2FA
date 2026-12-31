@@ -87,6 +87,14 @@ final class ChallengeRepository implements ChallengeStorage
         );
     }
 
+    public function deleteOpenForUser(string $userId): void
+    {
+        $this->connection->executeStatement(
+            'DELETE FROM `' . Schema::TABLE_CHALLENGE . '` WHERE `user_id` = :userId AND `consumed_at` IS NULL',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      */

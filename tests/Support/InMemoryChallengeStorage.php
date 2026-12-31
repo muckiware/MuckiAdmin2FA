@@ -64,6 +64,14 @@ final class InMemoryChallengeStorage implements ChallengeStorage
         $this->change($id, ['pendingMethodId' => $methodId]);
     }
 
+    public function deleteOpenForUser(string $userId): void
+    {
+        $this->rows = array_filter(
+            $this->rows,
+            static fn (ChallengeRecord $r): bool => !($r->userId === $userId && $r->consumedAt === null)
+        );
+    }
+
     /**
      * @param array<string, mixed> $changes
      */

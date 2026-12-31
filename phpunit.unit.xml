@@ -25,6 +25,7 @@
             <file>tests/OAuth/TwoFactorErrorSubscriberTest.php</file>
             <file>tests/OAuth/TwoFactorCompletionTest.php</file>
             <file>tests/OAuth/TwoFactorGrantUnitTest.php</file>
+            <file>tests/Management/TwoFactorManagerTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

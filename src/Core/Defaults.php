@@ -24,6 +24,9 @@ final class Defaults
     public const TOTP_PERIOD = 30;
     public const TOTP_DIGITS = 6;
     public const TOTP_WINDOW = 1;
+    public const TOTP_ISSUER = 'Shopware Administration';
+    /** Unconfirmed setups older than this many days are removed when a new setup starts. */
+    public const PENDING_METHOD_MAX_AGE_DAYS = 1;
 
     public const OAUTH_ERROR = 'mucki_2fa_required';
     public const OAUTH_ERROR_LOCKED = 'mucki_2fa_locked';

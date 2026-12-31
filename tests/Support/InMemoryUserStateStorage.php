@@ -50,6 +50,11 @@ final class InMemoryUserStateStorage implements UserStateStorage
         $this->states[$userId] = $this->with($this->get($userId), ['preferredMethod' => $method]);
     }
 
+    public function setExempt(string $userId, bool $exempt, ?string $byUserId, \DateTimeImmutable $now): void
+    {
+        $this->states[$userId] = $this->with($this->get($userId), ['exempt' => $exempt, 'exemptBy' => $byUserId, 'exemptAt' => $now]);
+    }
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void
     {
         $this->states[$userId] = $this->with($this->get($userId), ['lockedUntil' => $until]);

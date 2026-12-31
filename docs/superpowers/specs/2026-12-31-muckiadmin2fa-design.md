@@ -187,12 +187,13 @@ Für alle Tabellen gilt:
 
 - Routen unter `/api/_action/mucki-admin-2fa/...` für Einrichtung, Bestätigung, Entfernen, Recovery-Neuerzeugung, Gerätewiderruf und Reset.
 - Alle sind ACL-geschützt.
+- `GET /users/status?ids[]=…` liefert `{users: {<userId>: {configured, exempt, inGrace}}}`.
 - Die Eigenverwaltung erfordert ein `user-verified`-Token. Der Reset erfordert `mucki_admin_2fa.reset`.
 - Die Einrichtung im Pflicht-Login (vor Token-Ausgabe) läuft über `auth_required=false`-Routen, die ausschließlich eine gültige Challenge akzeptieren.
 
 ### 5.9 Konsole
 
-- `bin/console mucki:admin-2fa:reset <username>`: löscht Methoden, Recovery-Codes und gemerkte Geräte des Users und setzt die Frist neu.
+- `bin/console mucki:admin-2fa:reset <username>`: löscht Methoden (auch unbestätigte), Recovery-Codes, gemerkte Geräte und offene Challenges des Users und hebt eine Login-Sperre auf. Die Frist (`grace_started_at`) bleibt bestehen (siehe §5.3), ein Reset öffnet also keinen neuen Zeitraum nur mit Passwort.
 - `bin/console mucki:admin-2fa:status [<username>]`: zeigt den Überblick.
 
 ### 5.10 Protokollierung (nach MuckiLogPlugin-Konvention, Vorgabe des Users)
