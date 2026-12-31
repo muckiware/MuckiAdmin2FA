@@ -27,6 +27,11 @@ interface UserStateStorage
      */
     public function registerFailure(string $userId, \DateTimeImmutable $now, int $windowSeconds): int;
 
+    /**
+     * Sets preferred_method only, never touching other columns.
+     */
+    public function setPreferredMethod(string $userId, string $method): void;
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void;
 
     /**

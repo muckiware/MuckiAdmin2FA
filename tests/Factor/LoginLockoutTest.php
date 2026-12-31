@@ -41,6 +41,17 @@ final class LoginLockoutTest extends TestCase
         return $locked;
     }
 
+    public function testRetryAfterSecondsUntilLockEndsWithFallback(): void
+    {
+        static::assertSame(900, $this->lockout->retryAfterSeconds(self::USER), 'no lock known: full duration');
+
+        $this->states->lockUntil(self::USER, $this->clock->now()->modify('+125 seconds'));
+        static::assertSame(125, $this->lockout->retryAfterSeconds(self::USER));
+
+        $this->clock->current = $this->clock->current->modify('+200 seconds');
+        static::assertSame(900, $this->lockout->retryAfterSeconds(self::USER), 'lock already over: full duration');
+    }
+
     public function testLocksAfterTenFailuresInWindow(): void
     {
         static::assertFalse($this->failTimes(9));

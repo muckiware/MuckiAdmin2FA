@@ -45,6 +45,11 @@ final class InMemoryUserStateStorage implements UserStateStorage
         return $this->states[$userId]->failedAttempts;
     }
 
+    public function setPreferredMethod(string $userId, string $method): void
+    {
+        $this->states[$userId] = $this->with($this->get($userId), ['preferredMethod' => $method]);
+    }
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void
     {
         $this->states[$userId] = $this->with($this->get($userId), ['lockedUntil' => $until]);

@@ -38,7 +38,7 @@ final class GrantRegistrarTest extends TestCase
         };
 
         $event = new RequestEvent($this->createMock(HttpKernelInterface::class), new Request(), HttpKernelInterface::SUB_REQUEST);
-        (new GrantRegistrar($server, 'PT10M', 'P1W', $factory))->onRequest($event);
+        (new GrantRegistrar($server, 'PT10M', 'P1W', $factory, $factory))->onRequest($event);
 
         static::assertSame(0, $factoryCalls);
     }

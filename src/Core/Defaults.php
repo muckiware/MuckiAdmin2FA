@@ -26,6 +26,11 @@ final class Defaults
     public const TOTP_WINDOW = 1;
 
     public const OAUTH_ERROR = 'mucki_2fa_required';
+    public const OAUTH_ERROR_LOCKED = 'mucki_2fa_locked';
+    /** Every OAuth error of this plugin starts with this prefix (rendered by TwoFactorErrorSubscriber). */
+    public const OAUTH_ERROR_PREFIX = 'mucki_2fa_';
+    public const RESPONSE_DEVICE = 'mucki_2fa_device';
+    public const RESPONSE_RECOVERY_CODES = 'mucki_2fa_recovery_codes';
     public const DEVICE_PARAMETER = 'mucki_2fa_device';
 
     /** Method types that can be verified in this release; others are never offered. */

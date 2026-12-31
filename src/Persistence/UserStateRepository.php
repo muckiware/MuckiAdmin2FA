@@ -94,6 +94,20 @@ final class UserStateRepository implements UserStateStorage
         );
     }
 
+    public function setPreferredMethod(string $userId, string $method): void
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO `' . Schema::TABLE_USER_STATE . '` (`user_id`, `preferred_method`, `created_at`)
+             VALUES (:userId, :method, :now)
+             ON DUPLICATE KEY UPDATE `preferred_method` = VALUES(`preferred_method`), `updated_at` = VALUES(`created_at`)',
+            [
+                'userId' => Uuid::fromHexToBytes($userId),
+                'method' => $method,
+                'now' => Time::toDb($this->clock->now()),
+            ]
+        );
+    }
+
     public function lockUntil(string $userId, \DateTimeImmutable $until): void
     {
         $this->connection->executeStatement(

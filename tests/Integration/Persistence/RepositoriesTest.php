@@ -160,6 +160,20 @@ final class RepositoriesTest extends TestCase
         static::assertSame(1, $repository->get($this->userId)->failedAttempts);
     }
 
+    public function testSetPreferredMethodKeepsOtherColumns(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $repository->setPreferredMethod($this->userId, 'totp');
+        static::assertSame('totp', $repository->get($this->userId)->preferredMethod);
+
+        $repository->registerFailure($this->userId, new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 900);
+        $repository->setPreferredMethod($this->userId, 'webauthn');
+
+        $state = $repository->get($this->userId);
+        static::assertSame('webauthn', $state->preferredMethod);
+        static::assertSame(1, $state->failedAttempts);
+    }
+
     public function testChallengeAttemptsAreReserved(): void
     {
         $repository = new ChallengeRepository($this->connection, new Clock());

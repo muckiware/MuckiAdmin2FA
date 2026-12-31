@@ -21,6 +21,10 @@
             <file>tests/OAuth/OAuthRateLimitResetterTest.php</file>
             <file>tests/OAuth/BearerUserResolverTest.php</file>
             <file>tests/OAuth/GrantRegistrarTest.php</file>
+            <file>tests/OAuth/TokenResponseSubscriberTest.php</file>
+            <file>tests/OAuth/TwoFactorErrorSubscriberTest.php</file>
+            <file>tests/OAuth/TwoFactorCompletionTest.php</file>
+            <file>tests/OAuth/TwoFactorGrantUnitTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

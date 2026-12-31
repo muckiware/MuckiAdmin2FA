@@ -12,18 +12,13 @@
 namespace MuckiAdmin2FA\tests\Integration\OAuth;
 
 use Doctrine\DBAL\Connection;
-use MuckiAdmin2FA\Crypto\SecretEncryptor;
-use MuckiAdmin2FA\Persistence\MethodRecord;
-use MuckiAdmin2FA\Persistence\MethodRepository;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Persistence\UserStateRepository;
 use MuckiAdmin2FA\Service\Clock;
+use MuckiAdmin2FA\tests\Integration\Support\TokenEndpointTestBehaviour;
 use PHPUnit\Framework\TestCase;
-use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Test\RateLimiter\DisableRateLimiterCompilerPass;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminFunctionalTestBehaviour;
-use Shopware\Core\Framework\Uuid\Uuid;
-use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 /**
  * Drives POST /api/oauth/token (grant_type=password) through the kernel with the plugin active.
@@ -31,33 +26,16 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 final class PasswordGrantTest extends TestCase
 {
     use AdminFunctionalTestBehaviour;
-
-    private const PASSWORD = 'Test-Password-123!';
-    private const CONFIG_PREFIX = 'MuckiAdmin2FA.config.';
-    private const CONFIG_KEYS = ['policy', 'gracePeriodDays', 'rememberDeviceDays', 'enabledMethods'];
-
-    /** @var array<string, mixed> */
-    private array $originalConfig = [];
-    private string $username;
-    private string $userId;
+    use TokenEndpointTestBehaviour;
 
     protected function setUp(): void
     {
-        $config = $this->getContainer()->get(SystemConfigService::class);
-        foreach (self::CONFIG_KEYS as $key) {
-            $this->originalConfig[$key] = $config->get(self::CONFIG_PREFIX . $key);
-        }
-        $this->setConfig('optional', 30);
-        $this->userId = $this->createAdminUser();
+        $this->setUpTokenEndpoint();
     }
 
     protected function tearDown(): void
     {
-        DisableRateLimiterCompilerPass::enableNoLimit();
-        $config = $this->getContainer()->get(SystemConfigService::class);
-        foreach ($this->originalConfig as $key => $value) {
-            $config->set(self::CONFIG_PREFIX . $key, $value);
-        }
+        $this->tearDownTokenEndpoint();
     }
 
     public function testUserWithoutTwoFactorGetsTokenAsBefore(): void
@@ -77,6 +55,12 @@ final class PasswordGrantTest extends TestCase
 
         static::assertSame(401, $status, (string) json_encode($data));
         static::assertSame('mucki_2fa_required', $data['error'] ?? null);
+        static::assertSame('A second factor is required to complete the login.', $data['error_description'] ?? null);
+        // Rendered by TwoFactorErrorSubscriber on 6.6 and 6.7 alike: OAuth members only, no core `errors`.
+        static::assertSame(
+            ['error', 'error_description', 'challenge', 'expires_in', 'methods', 'preferred_method', 'setup_required', 'remember_device_days'],
+            array_keys($data)
+        );
         static::assertIsString($data['challenge'] ?? null);
         static::assertNotSame('', $data['challenge']);
         static::assertSame(['totp'], $data['methods'] ?? null);
@@ -94,8 +78,7 @@ final class PasswordGrantTest extends TestCase
 
         [$status, $data] = $this->passwordLogin('wrong-password');
 
-        static::assertContains($status, [400, 401], (string) json_encode($data));
-        static::assertSame('invalid_grant', $data['error'] ?? null);
+        self::assertInvalidGrant($status, $data, '6');
         static::assertArrayNotHasKey('challenge', $data);
         static::assertSame(0, $this->countChallenges());
     }
@@ -181,89 +164,5 @@ final class PasswordGrantTest extends TestCase
 
         static::assertSame(401, $status, (string) json_encode($data));
         static::assertSame('mucki_2fa_required', $data['error'] ?? null);
-    }
-
-    /**
-     * @param array<string, string> $extra
-     *
-     * @return array{int, array<string, mixed>}
-     */
-    private function passwordLogin(string $password, array $extra = [], ?string $bearer = null): array
-    {
-        $browser = $this->getBrowser(false);
-        $browser->setServerParameter('HTTP_Authorization', $bearer === null ? '' : 'Bearer ' . $bearer);
-        $payload = array_merge([
-            'client_id' => 'administration',
-            'grant_type' => 'password',
-            'scopes' => 'write',
-            'username' => $this->username,
-            'password' => $password,
-        ], $extra);
-        $browser->request('POST', '/api/oauth/token', $payload);
-        $response = $browser->getResponse();
-        $data = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
-        static::assertIsArray($data);
-
-        return [$response->getStatusCode(), $data];
-    }
-
-    private function setConfig(string $policy, int $rememberDays): void
-    {
-        $config = $this->getContainer()->get(SystemConfigService::class);
-        $config->set(self::CONFIG_PREFIX . 'policy', $policy);
-        $config->set(self::CONFIG_PREFIX . 'gracePeriodDays', 7);
-        $config->set(self::CONFIG_PREFIX . 'rememberDeviceDays', $rememberDays);
-        $config->set(self::CONFIG_PREFIX . 'enabledMethods', ['totp']);
-    }
-
-    private function addConfirmedTotp(): void
-    {
-        $secret = $this->encryptor()->encrypt('JBSWY3DPEHPK3PXP');
-        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        (new MethodRepository($this->getContainer()->get(Connection::class), new Clock()))->insert(
-            new MethodRecord(Uuid::randomHex(), $this->userId, 'totp', 'Phone', $secret, $now, null, null, $now)
-        );
-    }
-
-    /**
-     * The encryptor is only consumed by FactorVerifier, which nothing references before the mucki_2fa
-     * grant exists, so the compiled container may have removed it; fall back to the same APP_SECRET.
-     */
-    private function encryptor(): SecretEncryptor
-    {
-        $container = $this->getContainer();
-        if ($container->has(SecretEncryptor::class)) {
-            return $container->get(SecretEncryptor::class);
-        }
-
-        return new SecretEncryptor((string) ($_SERVER['APP_SECRET'] ?? $_ENV['APP_SECRET'] ?? getenv('APP_SECRET')));
-    }
-
-    private function countChallenges(): int
-    {
-        return (int) $this->getContainer()->get(Connection::class)->fetchOne(
-            'SELECT COUNT(*) FROM mucki_admin_2fa_challenge WHERE user_id = :id',
-            ['id' => Uuid::fromHexToBytes($this->userId)]
-        );
-    }
-
-    private function createAdminUser(): string
-    {
-        $id = Uuid::randomHex();
-        $this->username = 'mucki2fa_' . $id;
-        $connection = $this->getContainer()->get(Connection::class);
-        $localeId = Uuid::fromBytesToHex((string) $connection->fetchOne('SELECT id FROM locale LIMIT 1'));
-        $this->getContainer()->get('user.repository')->create([[
-            'id' => $id,
-            'username' => $this->username,
-            'password' => self::PASSWORD,
-            'firstName' => 'Test',
-            'lastName' => 'User',
-            'email' => $id . '@example.test',
-            'localeId' => $localeId,
-            'admin' => true,
-        ]], Context::createDefaultContext());
-
-        return $id;
     }
 }

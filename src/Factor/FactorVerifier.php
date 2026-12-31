@@ -28,8 +28,8 @@ use MuckiAdmin2FA\Totp\TotpService;
 /**
  * Checks the second factor (TOTP or recovery code) against a resolved challenge.
  *
- * It neither consumes the challenge nor resets the lockout on success: the grant does that
- * after the tokens have been issued.
+ * It neither consumes the challenge nor resets the lockout on success: the mucki_2fa grant does that
+ * (TwoFactorCompletion) right before the tokens are issued.
  */
 final readonly class FactorVerifier
 {

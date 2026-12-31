@@ -32,6 +32,17 @@ final readonly class LoginLockout
     }
 
     /**
+     * Seconds until the lock ends (at least 1); the full lock duration if no end is known.
+     */
+    public function retryAfterSeconds(string $userId): int
+    {
+        $lockedUntil = $this->states->get($userId)->lockedUntil;
+        $remaining = $lockedUntil === null ? 0 : $lockedUntil->getTimestamp() - $this->clock->now()->getTimestamp();
+
+        return $remaining > 0 ? $remaining : Defaults::LOCKOUT_DURATION_SECONDS;
+    }
+
+    /**
      * @return bool true if the user is locked now
      */
     public function registerFailure(string $userId): bool
