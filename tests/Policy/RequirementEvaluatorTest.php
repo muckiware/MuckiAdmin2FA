@@ -13,6 +13,11 @@ namespace MuckiAdmin2FA\tests\Policy;
 
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Core\Policy;
+use MuckiAdmin2FA\Audit\AuditLogger;
+use MuckiAdmin2FA\Crypto\SecretEncryptor;
+use MuckiAdmin2FA\Email\EmailAddress;
+use MuckiAdmin2FA\Email\UsableMethods;
+use MuckiAdmin2FA\Management\UserInfo;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\Requirement;
@@ -20,12 +25,15 @@ use MuckiAdmin2FA\Policy\RequirementEvaluator;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\Service\Settings;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
+use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
+use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use PHPUnit\Framework\TestCase;
 
 final class RequirementEvaluatorTest extends TestCase
 {
     private const USER = '0123456789abcdef0123456789abcdef';
+    private const SECRET = 'unit-test-app-secret-unit-test-app-secret-0123456789';
 
     private InMemoryUserStateStorage $states;
 
@@ -58,7 +66,18 @@ final class RequirementEvaluatorTest extends TestCase
         );
         $methods = new InMemoryMethodStorage($records);
 
-        return new RequirementEvaluator($settings, $clock, $methods, $this->states);
+        return new RequirementEvaluator($settings, $clock, self::usable($methods), $this->states);
+    }
+
+    private static function usable(InMemoryMethodStorage $methods, ?InMemoryUserDirectory $users = null): UsableMethods
+    {
+        return new UsableMethods(
+            $methods,
+            $users ?? new InMemoryUserDirectory(),
+            new SecretEncryptor(self::SECRET),
+            new AuditLogger(new RecordingLogger()),
+            self::SECRET
+        );
     }
 
     private function seedState(?\DateTimeImmutable $grace, bool $exempt = false): void
@@ -90,7 +109,7 @@ final class RequirementEvaluatorTest extends TestCase
 
     public function testDisabledMethodTypeStillChallenges(): void
     {
-        $evaluator = $this->evaluator(Policy::Required, 0, ['email'], [MethodType::Totp]);
+        $evaluator = $this->evaluator(Policy::Required, 0, ['webauthn'], [MethodType::Totp]);
         static::assertSame(Requirement::Challenge, $evaluator->evaluate(self::USER));
     }
 
@@ -156,5 +175,57 @@ final class RequirementEvaluatorTest extends TestCase
         static::assertSame(Requirement::GraceHint, $this->evaluator(Policy::Required, 7)->peek(self::USER));
         static::assertSame(Requirement::Challenge, $this->evaluator(Policy::Required, 7, ['totp'])->peek(self::USER));
         static::assertSame(Requirement::NotRequired, $this->evaluator(Policy::Off, 7)->peek(self::USER));
+    }
+
+    public function testEmailMethodWithChangedAddressDoesNotCountAndRequiresSetup(): void
+    {
+        $this->seedState(self::now()->modify('-30 days'));
+        $encryptor = new SecretEncryptor(self::SECRET);
+        $method = new MethodRecord(
+            'me', self::USER, 'email', null, $encryptor->encrypt(EmailAddress::fingerprint('old@example.test', self::SECRET)),
+            self::now(), null, null, self::now()
+        );
+        $users = new InMemoryUserDirectory();
+        $users->add(new UserInfo(self::USER, 'anna', 'new@example.test', false));
+        $settings = $this->createMock(Settings::class);
+        $settings->method('getPolicy')->willReturn(Policy::Required);
+        $settings->method('getGracePeriodDays')->willReturn(7);
+        $clock = $this->createMock(Clock::class);
+        $clock->method('now')->willReturn(self::now());
+
+        $evaluator = new RequirementEvaluator(
+            $settings,
+            $clock,
+            self::usable(new InMemoryMethodStorage([$method]), $users),
+            $this->states
+        );
+
+        static::assertSame(Requirement::SetupRequired, $evaluator->evaluate(self::USER));
+    }
+
+    public function testValidEmailMethodNotInEnabledMethodsStillChallenges(): void
+    {
+        $encryptor = new SecretEncryptor(self::SECRET);
+        $method = new MethodRecord(
+            'me', self::USER, 'email', null, $encryptor->encrypt(EmailAddress::fingerprint('anna@example.test', self::SECRET)),
+            self::now(), null, null, self::now()
+        );
+        $users = new InMemoryUserDirectory();
+        $users->add(new UserInfo(self::USER, 'anna', ' Anna@Example.test', false));
+        $settings = $this->createMock(Settings::class);
+        $settings->method('getPolicy')->willReturn(Policy::Required);
+        $settings->method('getGracePeriodDays')->willReturn(0);
+        $settings->method('getEnabledMethods')->willReturn([MethodType::Totp]);
+        $clock = $this->createMock(Clock::class);
+        $clock->method('now')->willReturn(self::now());
+
+        $evaluator = new RequirementEvaluator(
+            $settings,
+            $clock,
+            self::usable(new InMemoryMethodStorage([$method]), $users),
+            $this->states
+        );
+
+        static::assertSame(Requirement::Challenge, $evaluator->evaluate(self::USER));
     }
 }

@@ -36,6 +36,8 @@
             <file>tests/Email/CodeMailerTest.php</file>
             <file>tests/Email/CodeMailFailureSubscriberTest.php</file>
             <file>tests/Email/MailTransportTest.php</file>
+            <file>tests/Email/UsableMethodsTest.php</file>
+            <file>tests/Email/EmailCodeServiceTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

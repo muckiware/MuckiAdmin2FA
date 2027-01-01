@@ -40,7 +40,7 @@
         <service id="MuckiAdmin2FA\Policy\RequirementEvaluator">
             <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
-            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>
             <argument type="service" id="MuckiAdmin2FA\Persistence\UserStateRepository"/>
         </service>
 
@@ -60,6 +60,14 @@
         </service>
 
         <service id="MuckiAdmin2FA\Email\EmailCodeHasher">
+            <argument>%env(APP_SECRET)%</argument>
+        </service>
+
+        <service id="MuckiAdmin2FA\Email\UsableMethods">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\UserDirectory"/>
+            <argument type="service" id="MuckiAdmin2FA\Crypto\SecretEncryptor"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument>%env(APP_SECRET)%</argument>
         </service>
 
@@ -123,6 +131,16 @@
             <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Email\EmailCodeService">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\ChallengeRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\SendLimiter"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\EmailCodeHasher"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\CodeMailer"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\UserDirectory"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
 
         <!-- Priority 100, before the core FailedMessageSubscriber (0): keeps failed code mails out of log_entry. -->

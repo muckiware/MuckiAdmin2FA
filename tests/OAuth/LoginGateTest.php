@@ -12,6 +12,8 @@
 namespace MuckiAdmin2FA\tests\OAuth;
 
 use MuckiAdmin2FA\Audit\AuditLogger;
+use MuckiAdmin2FA\Crypto\SecretEncryptor;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Core\Policy;
@@ -25,6 +27,7 @@ use MuckiAdmin2FA\Service\Settings;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
+use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
@@ -65,9 +68,22 @@ final class LoginGateTest extends TestCase
         return $settings;
     }
 
+    private function usableMethods(): UsableMethods
+    {
+        $secret = 'unit-test-app-secret-unit-test-app-secret-0123456789';
+
+        return new UsableMethods(
+            $this->methods,
+            new InMemoryUserDirectory(),
+            new SecretEncryptor($secret),
+            new AuditLogger(new RecordingLogger()),
+            $secret
+        );
+    }
+
     private function gate(Settings $settings): LoginGate
     {
-        $evaluator = new RequirementEvaluator($settings, $this->clock, $this->methods, $this->states);
+        $evaluator = new RequirementEvaluator($settings, $this->clock, $this->usableMethods(), $this->states);
         $devices = new TrustedDeviceService($settings, $this->clock, $this->devices);
         $challenges = new ChallengeService($this->challenges, $this->clock, new AuditLogger(new RecordingLogger()));
 

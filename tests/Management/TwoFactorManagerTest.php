@@ -12,6 +12,7 @@
 namespace MuckiAdmin2FA\tests\Management;
 
 use MuckiAdmin2FA\Audit\AuditLogger;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
@@ -85,6 +86,19 @@ final class TwoFactorManagerTest extends TestCase
         $this->manager = $this->buildManager($audit);
     }
 
+    private function usableMethods(): UsableMethods
+    {
+        $secret = 'unit-test-app-secret-unit-test-app-secret-0123456789';
+
+        return new UsableMethods(
+            $this->methods,
+            $this->users,
+            new SecretEncryptor($secret),
+            new AuditLogger(new RecordingLogger()),
+            $secret
+        );
+    }
+
     private function buildManager(AuditLogger $audit): TwoFactorManager
     {
         $settings = $this->createMock(Settings::class);
@@ -100,7 +114,7 @@ final class TwoFactorManagerTest extends TestCase
             $this->challengeRows,
             $this->challenges,
             $this->states,
-            new RequirementEvaluator($settings, $this->clock, $this->methods, $this->states),
+            new RequirementEvaluator($settings, $this->clock, $this->usableMethods(), $this->states),
             $settings,
             $this->encryptor,
             new TotpService(),
