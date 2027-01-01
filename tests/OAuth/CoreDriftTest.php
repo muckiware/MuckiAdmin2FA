@@ -102,7 +102,11 @@ final class CoreDriftTest extends TestCase
         $token = self::source(AuthController::class, 'token');
 
         if (!\defined(RateLimiter::class . '::OAUTH_USER')) {
-            static::assertStringContainsString("\$cacheKey=\$request->get('username').'-'.\$request->getClientIp();", $token);
+            // Up to 6.6.10.x raw, later 6.6 patches (6.6.10.34) normalised; the resetter resets both on 6.6.
+            static::assertThat($token, static::logicalOr(
+                static::stringContains("\$cacheKey=\$request->get('username').'-'.\$request->getClientIp();"),
+                static::stringContains("\$cacheKey=mb_strtolower(mb_trim(\$request->request->getString('username'))).'-'.\$request->getClientIp();")
+            ));
             static::assertStringContainsString('$this->rateLimiter->reset(RateLimiter::OAUTH,$cacheKey);', $token);
 
             return;

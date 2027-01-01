@@ -155,7 +155,7 @@ jobs:
             shopware/storefront:${{ matrix.shopware-version }} \
             "${{ env.COMPOSER_NAME }}:@dev"
           composer update --no-interaction --no-progress --no-scripts
-          composer require --dev --no-interaction --no-progress --no-scripts phpunit/phpunit:^11.5
+          composer require --dev --no-interaction --no-progress --no-scripts phpunit/phpunit:^11.5 symfony/browser-kit
 
       - name: Install Shopware
         run: |

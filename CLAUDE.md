@@ -2,8 +2,8 @@
 
 Two-factor login (TOTP) for the Shopware 6 administration. Namespace `MuckiAdmin2FA\`, not `LightsOn\`.
 Stage 1 (core + TOTP) is done (0.1.0); stage 2 (e-mail code) and 3 (passkeys) get their own plans.
-Spec: `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md`, plan + ledger with all rulings:
-`docs/superpowers/plans/…stufe1…`, `.superpowers/sdd/2026-12-31-muckiadmin2fa-stufe1-kern-totp/progress.md` (nur lokal, gitignored).
+Spec: `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md`, plan: `docs/superpowers/plans/…stufe1…`.
+The rulings that matter for future work are listed below.
 
 - Package `muckiware/admin-2fa-plugin`, plugin class `MuckiAdmin2FA\MuckiAdmin2FA`, Shopware 6.6/6.7, PHP 8.3–8.5.
 - Logging: every call passes `Defaults::DEFAULT_LOGGER_CONFIG` (`['muwa', 'admin2fa']`) as context; never log secrets, codes or tokens.
@@ -75,7 +75,7 @@ Only via `ddev exec` (run `ddev mutagen sync` first); data providers are `static
 
 ## Admin-Bundle-Strategie
 
-Ergebnis des Spikes (Task 10, 31.12.2026), geprüft in `sw66` (6.6.10.5, Webpack), `sw67` (6.7.17, Vite) und `muckidrive` (master 0.2.x, Vite). Details: `.superpowers/sdd/2026-12-31-muckiadmin2fa-stufe1-kern-totp/task-10-report.md`.
+Ergebnis des Spikes (Task 10, 31.12.2026), geprüft in `sw66` (6.6.10.5, Webpack), `sw67` (6.7.17, Vite) und `muckidrive` (master 0.2.x, Vite).
 
 **Ein Quellcode, zwei Artefakte** (technischer Name `mucki-admin2-f-a`, Ziel `src/Resources/public/administration/`):
 - 6.7 + master: Vite → `.vite/entrypoints.json`, `.vite/manifest.json`, `assets/mucki-admin2-f-a-<hash>.js`. Ein in `sw67` gebautes Artefakt läuft unverändert in master.

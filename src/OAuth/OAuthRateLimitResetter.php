@@ -20,7 +20,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * A correct password that ends in a 2FA challenge (exception) would otherwise count like a failure,
  * so after ~10 logins a day a 2FA user gets throttled. This resets exactly what the core resets on success,
  * with the key the running core builds:
- * - 6.6: `$request->get('username') . '-' . $request->getClientIp()`, only RateLimiter::OAUTH.
+ * - 6.6: `$request->get('username') . '-' . $request->getClientIp()`, only RateLimiter::OAUTH; later 6.6 patches
+ *   (6.6.10.34) normalise the username like 6.7 but still lack OAUTH_USER, so on 6.6 both keys are reset.
  * - 6.7: username `mb_strtolower(mb_trim(body username))`; resets OAUTH (`user-ip`), and if configured
  *   OAUTH_USER (`user`) and OAUTH_CLIENT (`ip`).
  * The version is detected by the core's own API: RateLimiter::OAUTH_USER only exists since that change.
@@ -67,6 +68,14 @@ final readonly class OAuthRateLimitResetter
             $normalise = $this->normaliseUsername ?? self::coreNormalisesUsername();
             $keys = self::keys($request, $normalise);
             $this->rateLimiter->reset(RateLimiter::OAUTH, $keys['combined']);
+            if (!$normalise) {
+                // Later 6.6 patches (e.g. 6.6.10.34) already build the normalised OAUTH key without having
+                // OAUTH_USER; resetting an unused key is harmless.
+                $normalised = self::keys($request, true)['combined'];
+                if ($normalised !== $keys['combined']) {
+                    $this->rateLimiter->reset(RateLimiter::OAUTH, $normalised);
+                }
+            }
             if ($normalise) {
                 // 6.7 only (guarded by $normalise); 6.6 has neither the constants nor the method.
                 // @phpstan-ignore classConstant.notFound, method.notFound

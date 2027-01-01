@@ -63,16 +63,36 @@ final class OAuthRateLimitResetterTest extends TestCase
         (new OAuthRateLimitResetter($limiter, self::stack(' Admin'), true))->reset();
     }
 
-    public function testResetWithoutNormalisationOnlyResetsOauthKey(): void
+    /**
+     * 6.6 up to 6.6.10.x builds the raw key, later 6.6 patches (e.g. 6.6.10.34) the normalised one - both
+     * without RateLimiter::OAUTH_USER. Without the 6.7 limiters both OAUTH keys are reset.
+     */
+    public function testResetWithoutNormalisationResetsRawAndNormalisedOauthKey(): void
     {
         $limiter = $this->createMock(RateLimiter::class);
-        $limiter->expects(static::once())->method('reset')->with(RateLimiter::OAUTH, ' Admin-10.0.0.7');
+        $resetKeys = [];
+        $limiter->expects(static::exactly(2))->method('reset')->willReturnCallback(
+            static function (string $route, string $key) use (&$resetKeys): void {
+                static::assertSame(RateLimiter::OAUTH, $route);
+                $resetKeys[] = $key;
+            }
+        );
         if (self::coreHasResetIfConfigured()) {
             // 6.6 has no resetIfConfigured(), so there is nothing that could be called by mistake.
             $limiter->expects(static::never())->method('resetIfConfigured');
         }
 
         (new OAuthRateLimitResetter($limiter, self::stack(' Admin'), false))->reset();
+
+        static::assertSame([' Admin-10.0.0.7', 'admin-10.0.0.7'], $resetKeys);
+    }
+
+    public function testResetWithoutNormalisationResetsOnceWhenBothKeysAreEqual(): void
+    {
+        $limiter = $this->createMock(RateLimiter::class);
+        $limiter->expects(static::once())->method('reset')->with(RateLimiter::OAUTH, 'admin-10.0.0.7');
+
+        (new OAuthRateLimitResetter($limiter, self::stack('admin'), false))->reset();
     }
 
     public function testDetectsRunningCoreVersion(): void
