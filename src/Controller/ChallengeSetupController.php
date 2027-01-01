@@ -11,16 +11,13 @@
  */
 namespace MuckiAdmin2FA\Controller;
 
-use MuckiAdmin2FA\Audit\AuditEvent;
-use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Challenge\Challenge;
 use MuckiAdmin2FA\Challenge\ChallengeException;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
-use MuckiAdmin2FA\Email\EmailCodeService;
-use MuckiAdmin2FA\Email\SendOutcome;
 use MuckiAdmin2FA\Email\UsableMethods;
+use MuckiAdmin2FA\Management\EmailEnrolment;
 use MuckiAdmin2FA\Management\ManagementException;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -41,8 +38,7 @@ final class ChallengeSetupController extends AbstractTwoFactorController
         private readonly ChallengeService $challenges,
         private readonly TwoFactorManager $manager,
         private readonly UsableMethods $usableMethods,
-        private readonly EmailCodeService $emailCodes,
-        private readonly AuditLogger $audit,
+        private readonly EmailEnrolment $emailEnrolment,
     ) {
     }
 
@@ -77,7 +73,7 @@ final class ChallengeSetupController extends AbstractTwoFactorController
         if ($challenge->purpose === Defaults::PURPOSE_LOGIN) {
             $this->requireUsableEmailMethod($challenge->userId);
         } elseif ($challenge->purpose === Defaults::PURPOSE_SETUP) {
-            $this->manager->startChallengeEmailSetup($challenge);
+            $this->emailEnrolment->startChallengeEmailSetup($challenge);
         } else {
             throw ManagementException::invalidInput('E-mail is not available for this challenge.');
         }
@@ -111,23 +107,13 @@ final class ChallengeSetupController extends AbstractTwoFactorController
         throw ManagementException::invalidInput('E-mail is not available for this challenge.');
     }
 
+    /**
+     * Send limits are enforced by EmailEnrolment::sendCode (429), failures are never detailed (503).
+     */
     private function sendCode(Challenge $challenge): JsonResponse
     {
-        try {
-            $outcome = $this->emailCodes->send($challenge);
-        } catch (\Throwable $e) {
-            // Storage error after the permit was released: user id and exception class only, never the address.
-            $this->audit->log(AuditEvent::EmailCodeFailed, ['user' => $challenge->userId, 'reason' => $e::class]);
+        $outcome = $this->emailEnrolment->sendCode($challenge);
 
-            throw ManagementException::emailFailed();
-        }
-
-        return match ($outcome->status) {
-            SendOutcome::SENT => $this->noStore(
-                ['resend_in' => $outcome->resendIn, 'email_hint' => $outcome->emailHint]
-            ),
-            SendOutcome::THROTTLED => throw ManagementException::emailThrottled($outcome->resendIn),
-            default => throw ManagementException::emailFailed(),
-        };
+        return $this->noStore(['resend_in' => $outcome->resendIn, 'email_hint' => $outcome->emailHint]);
     }
 }

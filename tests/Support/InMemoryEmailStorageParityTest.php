@@ -176,4 +176,18 @@ final class InMemoryEmailStorageParityTest extends TestCase
         static::assertFalse($methods->deleteUnconfirmed(self::USER, 'm1'), 'already gone');
         static::assertSame(['m2'], array_keys($methods->rows));
     }
+
+    /**
+     * Mirrors RepositoriesTest::testListUnconfirmedReturnsOnlyOwnPendingMethods.
+     */
+    public function testListUnconfirmedReturnsOnlyOwnPendingMethods(): void
+    {
+        $methods = new InMemoryMethodStorage([
+            new MethodRecord('m1', self::USER, 'email', null, 'enc', null, null, null, $this->t),
+            new MethodRecord('m2', self::USER, 'totp', null, 'enc', $this->t, null, null, $this->t),
+        ]);
+
+        static::assertSame(['m1'], array_map(static fn (MethodRecord $m): string => $m->id, $methods->listUnconfirmed(self::USER)));
+        static::assertSame([], $methods->listUnconfirmed('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'));
+    }
 }

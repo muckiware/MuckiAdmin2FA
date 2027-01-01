@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Migration\Mail\EnrolmentMail;
 use MuckiAdmin2FA\Migration\Migration1798801200EnrolmentAudit;
 use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
+use MuckiAdmin2FA\tests\Integration\Support\CodeTransportTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\ManagementApiTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\TokenEndpointTestBehaviour;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +37,7 @@ use Symfony\Component\Mime\Email;
 final class EnrolmentNotificationTest extends TestCase
 {
     use AdminFunctionalTestBehaviour;
+    use CodeTransportTestBehaviour;
     use EventDispatcherBehaviour;
     use ManagementApiTestBehaviour;
     use TokenEndpointTestBehaviour;
@@ -136,6 +138,43 @@ final class EnrolmentNotificationTest extends TestCase
         static::assertSame('profile', $me['methods'][0]['confirmedVia']);
         static::assertSame('127.0.0.1', $me['methods'][0]['confirmedIp']);
         static::assertIsString($me['methods'][0]['confirmedAt']);
+    }
+
+    /**
+     * Profile e-mail setup end to end: start, code from the recorded code mail, confirm; recovery codes on the first
+     * method, audit "profile", one enrolment mail (the code mail goes through the code transport, not MailService).
+     */
+    public function testProfileEmailSetupEndToEnd(): void
+    {
+        $transport = $this->recordingCodeTransport();
+        $token = $this->accessToken(true);
+        $this->enableCodeMails();
+        $config = $this->getContainer()->get(SystemConfigService::class);
+        $config->set(self::CONFIG_PREFIX . 'enabledMethods', ['totp', 'email']);
+        $config->set(self::CONFIG_PREFIX . 'allowEmailOnly', true);
+
+        [$status, $setup] = $this->api('POST', '/me/email', $token);
+        static::assertSame(200, $status, (string) json_encode($setup));
+        static::assertCount(1, $transport->sent);
+        static::assertSame($this->userEmail(), $transport->sent[0]->getTo()[0]->getAddress());
+        static::assertSame(1, preg_match('/^\s{4}(\d{6})$/m', (string) $transport->sent[0]->getTextBody(), $m));
+        static::assertSame([], $this->mails, 'the code mail does not go through MailService');
+
+        [$status, $data] = $this->api('POST', '/me/email/' . $setup['methodId'] . '/confirm', $token, ['code' => $m[1]]);
+
+        static::assertSame(200, $status, (string) json_encode($data));
+        static::assertCount(10, $data['recoveryCodes']);
+        static::assertSame('profile', $this->auditRow($setup['methodId'])['confirmed_via']);
+        static::assertCount(1, $this->mails);
+        static::assertStringContainsString('Set up via: Profile', (string) $this->mails[0]['email']->getTextBody());
+        static::assertStringNotContainsString($m[1], $this->allParts($this->mails[0]['email']));
+
+        [$status, $data] = $this->api('POST', '/me/email/' . $setup['methodId'] . '/confirm', $token, ['code' => $m[1]]);
+        static::assertSame(404, $status, 'already confirmed: ' . json_encode($data));
+        [, $me] = $this->api('GET', '/me', $token);
+        static::assertTrue($me['configured']);
+        static::assertSame('email', $me['methods'][0]['type']);
+        static::assertTrue($me['methods'][0]['usable']);
     }
 
     public function testNotificationSwitchedOffStillWritesTheAudit(): void

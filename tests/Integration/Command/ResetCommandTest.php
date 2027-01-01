@@ -73,6 +73,37 @@ final class ResetCommandTest extends TestCase
         static::assertStringContainsString('totp', $display);
     }
 
+    public function testStatusPrintsEmailMethodsAndMarksUnusableOnes(): void
+    {
+        $this->addConfirmedEmail();
+        $tester = new CommandTester($this->getContainer()->get(StatusCommand::class));
+
+        static::assertSame(0, $tester->execute(['username' => $this->username]));
+        static::assertStringContainsString('email', $tester->getDisplay());
+        static::assertStringContainsString('aktiv', $tester->getDisplay());
+        static::assertStringNotContainsString('ungültig', $tester->getDisplay());
+        static::assertStringNotContainsString($this->userEmail(), $tester->getDisplay());
+
+        $this->methodRepository()->deleteAllForUser($this->userId);
+        $this->addConfirmedEmail('old-address@example.test');
+        static::assertSame(0, $tester->execute(['username' => $this->username]));
+        static::assertStringContainsString('email (ungültig)', $tester->getDisplay());
+        static::assertStringNotContainsString('aktiv', $tester->getDisplay());
+    }
+
+    public function testResetDeletesEmailMethods(): void
+    {
+        $this->addConfirmedTotp();
+        $this->addConfirmedEmail();
+        $this->addConfirmedEmail(null, false);
+        $tester = new CommandTester($this->getContainer()->get(ResetCommand::class));
+
+        static::assertSame(0, $tester->execute(['username' => $this->username]));
+
+        static::assertSame([], $this->methodRepository()->listConfirmed($this->userId));
+        static::assertSame([], $this->methodRepository()->listUnconfirmed($this->userId));
+    }
+
     public function testStatusUnknownUserExitCodeOne(): void
     {
         $tester = new CommandTester($this->getContainer()->get(StatusCommand::class));

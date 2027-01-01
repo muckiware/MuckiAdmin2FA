@@ -46,6 +46,14 @@ final class InMemoryMethodStorage implements MethodStorage
         ));
     }
 
+    public function listUnconfirmed(string $userId): array
+    {
+        return array_values(array_filter(
+            $this->rows,
+            static fn (MethodRecord $r): bool => $r->userId === $userId && $r->confirmedAt === null
+        ));
+    }
+
     public function find(string $userId, string $methodId): ?MethodRecord
     {
         $r = $this->rows[$methodId] ?? null;

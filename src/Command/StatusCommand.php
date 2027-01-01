@@ -11,7 +11,7 @@
  */
 namespace MuckiAdmin2FA\Command;
 
-use MuckiAdmin2FA\Management\TwoFactorManager;
+use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\UserDirectory;
 use MuckiAdmin2FA\Management\UserInfo;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -29,7 +29,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class StatusCommand extends Command
 {
     public function __construct(
-        private readonly TwoFactorManager $manager,
+        private readonly StatusReport $report,
         private readonly UserDirectory $users,
     ) {
         parent::__construct();
@@ -70,14 +70,17 @@ final class StatusCommand extends Command
      */
     private function row(UserInfo $user): array
     {
-        $s = $this->manager->status($user->id);
+        $s = $this->report->status($user->id);
         $state = match (true) {
             $s['configured'] => 'aktiv',
             $s['setupRequired'] => 'Einrichtung erforderlich',
             $s['inGrace'] => 'in Frist',
             default => 'nicht eingerichtet',
         };
-        $types = array_values(array_unique(array_map(static fn (array $m): string => $m['type'], $s['methods'])));
+        $types = array_values(array_unique(array_map(
+            static fn (array $m): string => $m['usable'] ? $m['type'] : $m['type'] . ' (ungültig)',
+            $s['methods']
+        )));
 
         return [
             $user->username,

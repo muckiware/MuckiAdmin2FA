@@ -23,6 +23,11 @@ interface MethodStorage
      */
     public function listConfirmed(string $userId): array;
 
+    /**
+     * @return list<MethodRecord> only methods of the user without confirmed_at (pending setups)
+     */
+    public function listUnconfirmed(string $userId): array;
+
     public function find(string $userId, string $methodId): ?MethodRecord;
 
     /**

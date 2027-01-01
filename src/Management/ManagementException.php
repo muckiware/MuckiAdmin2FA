@@ -30,6 +30,7 @@ final class ManagementException extends ShopwareHttpException
     public const CODE_CHALLENGE_PREFIX = 'MUCKI_ADMIN_2FA__CHALLENGE_';
     public const CODE_EMAIL_THROTTLED = 'MUCKI_ADMIN_2FA__EMAIL_THROTTLED';
     public const CODE_EMAIL_FAILED = 'MUCKI_ADMIN_2FA__EMAIL_FAILED';
+    public const CODE_METHOD_NOT_ALLOWED = 'MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED';
 
     /**
      * @param array<string, int|string> $meta extra members of errors[0].meta next to the core's "parameters"
@@ -145,6 +146,18 @@ final class ManagementException extends ShopwareHttpException
             Response::HTTP_SERVICE_UNAVAILABLE,
             self::CODE_EMAIL_FAILED,
             'The code mail could not be sent.'
+        );
+    }
+
+    /**
+     * The operator does not allow setting up this method type (enabledMethods, allowEmailOnly).
+     */
+    public static function methodNotAllowed(): self
+    {
+        return new self(
+            Response::HTTP_FORBIDDEN,
+            self::CODE_METHOD_NOT_ALLOWED,
+            'This method cannot be set up.'
         );
     }
 }

@@ -29,6 +29,7 @@
             <file>tests/OAuth/TwoFactorCompletionTest.php</file>
             <file>tests/OAuth/TwoFactorGrantUnitTest.php</file>
             <file>tests/Management/TwoFactorManagerTest.php</file>
+            <file>tests/Management/EmailEnrolmentTest.php</file>
             <file>tests/Management/ManagementExceptionTest.php</file>
             <file>tests/Twig/AdminBundleAssetsExtensionTest.php</file>
             <file>tests/Enrolment/EnrolmentNotifierTest.php</file>

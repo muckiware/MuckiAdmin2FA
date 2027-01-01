@@ -44,6 +44,16 @@ final class ManagementExceptionTest extends TestCase
         static::assertSame(['parameters' => []], $error['meta']);
     }
 
+    public function testMethodNotAllowedIs403(): void
+    {
+        $e = ManagementException::methodNotAllowed();
+        $error = iterator_to_array($e->getErrors())[0];
+
+        static::assertSame(403, $e->getStatusCode());
+        static::assertSame('MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED', $error['code']);
+        static::assertSame(['parameters' => []], $error['meta']);
+    }
+
     public function testExistingErrorsKeepTheirShape(): void
     {
         $error = iterator_to_array(ManagementException::invalidInput('x')->getErrors())[0];

@@ -36,8 +36,6 @@ final readonly class LoginGate
 {
     public const SCOPE_USER_VERIFIED = 'user-verified';
 
-    private SetupMethodOffer $setupOffer;
-
     public function __construct(
         private RequirementEvaluator $evaluator,
         private TrustedDeviceService $devices,
@@ -47,8 +45,8 @@ final readonly class LoginGate
         private UserStateStorage $states,
         private EmailCodeService $emailCodes,
         private AuditLogger $audit,
+        private SetupMethodOffer $setupOffer,
     ) {
-        $this->setupOffer = new SetupMethodOffer($settings);
     }
 
     /**

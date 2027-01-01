@@ -12,7 +12,9 @@
 namespace MuckiAdmin2FA\Controller;
 
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
+use MuckiAdmin2FA\Management\EmailEnrolment;
 use MuckiAdmin2FA\Management\ManagementException;
+use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserDirectory;
 use Shopware\Core\Framework\Context;
@@ -33,13 +35,15 @@ final class SelfServiceController extends AbstractTwoFactorController
     public function __construct(
         private readonly TwoFactorManager $manager,
         private readonly UserDirectory $users,
+        private readonly EmailEnrolment $emailEnrolment,
+        private readonly StatusReport $report,
     ) {
     }
 
     #[Route(path: self::PREFIX, name: self::NAME . 'status', defaults: ['auth_required' => true], methods: ['GET'])]
     public function status(Context $context): JsonResponse
     {
-        return new JsonResponse($this->manager->status($this->actorId($context)));
+        return new JsonResponse($this->report->status($this->actorId($context)));
     }
 
     #[Route(path: self::PREFIX . '/totp', name: self::NAME . 'totp.start', defaults: ['auth_required' => true], methods: ['POST'])]
@@ -61,6 +65,61 @@ final class SelfServiceController extends AbstractTwoFactorController
         $code = $this->requiredString($request, 'code');
 
         $codes = $this->manager->confirmTotpSetup(
+            $userId,
+            $this->validId($methodId),
+            $code,
+            EnrolmentContext::fromRequest($request, EnrolmentContext::VIA_PROFILE)
+        );
+        if ($codes === null) {
+            throw ManagementException::invalidCode();
+        }
+
+        return $this->noStore(['recoveryCodes' => $codes]);
+    }
+
+    /**
+     * Starts the e-mail setup: creates the pending method and sends the code to the user's current address.
+     */
+    #[Route(
+        path: self::PREFIX . '/email',
+        name: self::NAME . 'email.start',
+        defaults: ['auth_required' => true],
+        methods: ['POST']
+    )]
+    public function startEmail(Request $request, Context $context): JsonResponse
+    {
+        $this->requireUserVerified($request);
+
+        return $this->noStore($this->emailEnrolment->startEmailSetup($this->actorId($context)));
+    }
+
+    #[Route(
+        path: self::PREFIX . '/email/{methodId}/resend',
+        name: self::NAME . 'email.resend',
+        defaults: ['auth_required' => true],
+        methods: ['POST']
+    )]
+    public function resendEmail(string $methodId, Request $request, Context $context): JsonResponse
+    {
+        $this->requireUserVerified($request);
+        $userId = $this->actorId($context);
+
+        return $this->noStore($this->emailEnrolment->resendEmailSetup($userId, $this->validId($methodId)));
+    }
+
+    #[Route(
+        path: self::PREFIX . '/email/{methodId}/confirm',
+        name: self::NAME . 'email.confirm',
+        defaults: ['auth_required' => true],
+        methods: ['POST']
+    )]
+    public function confirmEmail(string $methodId, Request $request, Context $context): JsonResponse
+    {
+        $this->requireUserVerified($request);
+        $userId = $this->actorId($context);
+        $code = $this->requiredString($request, 'code');
+
+        $codes = $this->emailEnrolment->confirmEmailSetup(
             $userId,
             $this->validId($methodId),
             $code,

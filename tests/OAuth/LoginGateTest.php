@@ -21,6 +21,7 @@ use MuckiAdmin2FA\OAuth\LoginGate;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Service\Settings;
 use MuckiAdmin2FA\tests\Support\EmailCodeFixture;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
@@ -104,6 +105,7 @@ final class LoginGateTest extends TestCase
             $this->states,
             $this->email->service($this->systemConfig()),
             new AuditLogger($this->logger),
+            new SetupMethodOffer($settings),
         );
     }
 

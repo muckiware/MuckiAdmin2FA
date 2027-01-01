@@ -13,6 +13,7 @@ namespace MuckiAdmin2FA\Controller;
 
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Management\ManagementException;
+use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\PlatformRequest;
@@ -33,8 +34,10 @@ final class UserAdminController extends AbstractTwoFactorController
     private const NAME = 'api.action.mucki_admin_2fa.users.';
     private const MAX_IDS = 100;
 
-    public function __construct(private readonly TwoFactorManager $manager)
-    {
+    public function __construct(
+        private readonly TwoFactorManager $manager,
+        private readonly StatusReport $report,
+    ) {
     }
 
     #[Route(
@@ -58,7 +61,7 @@ final class UserAdminController extends AbstractTwoFactorController
         }
 
         // lastEnrolment carries the IP of other administrators: only for callers who may reset the 2FA.
-        $users = $this->manager->usersStatus(
+        $users = $this->report->usersStatus(
             array_map('strval', array_keys($valid)),
             $context->isAllowed(Defaults::PRIVILEGE_RESET)
         );

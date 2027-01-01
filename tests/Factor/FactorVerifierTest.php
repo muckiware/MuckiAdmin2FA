@@ -173,6 +173,11 @@ final class FactorVerifierTest extends TestCase
                 return $list;
             }
 
+            public function listUnconfirmed(string $userId): array
+            {
+                return $this->inner->listUnconfirmed($userId);
+            }
+
             public function find(string $userId, string $methodId): ?MethodRecord
             {
                 return $this->inner->find($userId, $methodId);

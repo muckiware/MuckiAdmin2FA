@@ -11,125 +11,31 @@
  */
 namespace MuckiAdmin2FA\tests\Management;
 
-use MuckiAdmin2FA\Audit\AuditLogger;
-use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Challenge\Challenge;
-use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Core\Policy;
-use MuckiAdmin2FA\Crypto\SecretEncryptor;
-use MuckiAdmin2FA\Device\TrustedDeviceService;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Management\ManagementException;
-use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserInfo;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
 use MuckiAdmin2FA\Persistence\UserState;
-use MuckiAdmin2FA\Policy\RequirementEvaluator;
-use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
-use MuckiAdmin2FA\Service\Settings;
-use MuckiAdmin2FA\Totp\QrCodeRenderer;
-use MuckiAdmin2FA\Totp\TotpService;
-use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
-use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
-use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
-use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
-use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
-use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
-use MuckiAdmin2FA\tests\Support\MutableClock;
-use MuckiAdmin2FA\tests\Support\RecordingEnrolmentNotification;
-use MuckiAdmin2FA\tests\Support\RecordingLogger;
+use MuckiAdmin2FA\tests\Support\ManagementTestBehaviour;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TwoFactorManagerTest extends TestCase
 {
-    private const USER = '0123456789abcdef0123456789abcdef';
-    private const ADMIN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-    private const SECRET = 'JBSWY3DPEHPK3PXP';
+    use ManagementTestBehaviour;
 
-    private MutableClock $clock;
-    private InMemoryMethodStorage $methods;
-    private InMemoryRecoveryCodeStorage $codes;
-    private InMemoryTrustedDeviceStorage $devices;
-    private InMemoryChallengeStorage $challengeRows;
-    private InMemoryUserStateStorage $states;
-    private InMemoryUserDirectory $users;
-    private RecordingLogger $logger;
-    private SecretEncryptor $encryptor;
-    private ChallengeService $challenges;
-    private Policy $policy = Policy::Optional;
-    private int $graceDays = 7;
-    /** @var list<MethodType> */
-    private array $enabled = [MethodType::Totp];
-    private bool $emailOnly = false;
-    private TwoFactorManager $manager;
-    private RecordingEnrolmentNotification $notifications;
+    private const SECRET = 'JBSWY3DPEHPK3PXP';
 
     protected function setUp(): void
     {
-        $this->clock = new MutableClock(new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC')));
-        $this->methods = new InMemoryMethodStorage([], $this->clock);
-        $this->notifications = new RecordingEnrolmentNotification();
-        $this->codes = new InMemoryRecoveryCodeStorage();
-        $this->devices = new InMemoryTrustedDeviceStorage();
-        $this->challengeRows = new InMemoryChallengeStorage();
-        $this->states = new InMemoryUserStateStorage();
-        $this->users = new InMemoryUserDirectory();
-        $this->users->add(new UserInfo(self::USER, 'jane', 'jane@example.test', false));
-        $this->users->add(new UserInfo(self::ADMIN, 'root', null, true));
-        $this->logger = new RecordingLogger();
-        $this->encryptor = new SecretEncryptor('unit-test-app-secret-unit-test-app-secret');
-        $audit = new AuditLogger($this->logger);
-        $this->challenges = new ChallengeService($this->challengeRows, $this->clock, $audit);
-        $this->manager = $this->buildManager($audit);
-    }
-
-    private function usableMethods(): UsableMethods
-    {
-        $secret = 'unit-test-app-secret-unit-test-app-secret-0123456789';
-
-        return new UsableMethods(
-            $this->methods,
-            $this->users,
-            new SecretEncryptor($secret),
-            new AuditLogger(new RecordingLogger()),
-            $secret
-        );
-    }
-
-    private function buildManager(AuditLogger $audit): TwoFactorManager
-    {
-        $settings = $this->createMock(Settings::class);
-        $settings->method('getPolicy')->willReturnCallback(fn (): Policy => $this->policy);
-        $settings->method('getGracePeriodDays')->willReturnCallback(fn (): int => $this->graceDays);
-        $settings->method('getRememberDeviceDays')->willReturn(30);
-        $settings->method('getEnabledMethods')->willReturnCallback(fn (): array => $this->enabled);
-        $settings->method('isEmailOnlyAllowed')->willReturnCallback(fn (): bool => $this->emailOnly);
-
-        return new TwoFactorManager(
-            $this->methods,
-            new RecoveryCodeService($this->codes),
-            new TrustedDeviceService($settings, $this->clock, $this->devices),
-            $this->challengeRows,
-            $this->challenges,
-            $this->states,
-            new RequirementEvaluator($settings, $this->clock, $this->usableMethods(), $this->states),
-            $settings,
-            $this->encryptor,
-            new TotpService(),
-            new QrCodeRenderer(),
-            $this->users,
-            $audit,
-            $this->clock,
-            $this->notifications,
-            $this->usableMethods(),
-            new SetupMethodOffer($settings),
-        );
+        $this->setUpManagement();
     }
 
     private static function profile(): EnrolmentContext
@@ -222,7 +128,7 @@ final class TwoFactorManagerTest extends TestCase
         $this->addMethod('aa', false);
         $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
 
-        $method = $this->manager->status(self::USER)['methods'][0];
+        $method = $this->report->status(self::USER)['methods'][0];
 
         static::assertSame($this->clock->now()->format(\DATE_ATOM), $method['confirmedAt']);
         static::assertSame('profile', $method['confirmedVia']);
@@ -238,15 +144,31 @@ final class TwoFactorManagerTest extends TestCase
         $this->addMethod('bb', false);
         $this->manager->confirmTotpSetup(self::USER, 'bb', $this->code(), new EnrolmentContext(EnrolmentContext::VIA_LOGIN_SETUP, '198.51.100.1', null));
 
-        $plain = $this->manager->usersStatus([self::USER, self::ADMIN]);
-        $full = $this->manager->usersStatus([self::USER, self::ADMIN], true);
+        $plain = $this->report->usersStatus([self::USER, self::ADMIN]);
+        $full = $this->report->usersStatus([self::USER, self::ADMIN], true);
 
-        static::assertSame(['configured', 'exempt', 'inGrace'], array_keys($plain[self::USER]));
+        static::assertSame(['configured', 'exempt', 'inGrace', 'types'], array_keys($plain[self::USER]));
         static::assertSame(
             ['at' => $this->clock->now()->format(\DATE_ATOM), 'via' => 'login_setup', 'ip' => '198.51.100.1'],
             $full[self::USER]['lastEnrolment']
         );
         static::assertNull($full[self::ADMIN]['lastEnrolment']);
+    }
+
+    /**
+     * The only confirmed method is an e-mail method made unusable by an address change: TOTP is the first usable one.
+     */
+    public function testConfirmAfterOnlyAnUnusableMethodReturnsFreshRecoveryCodes(): void
+    {
+        $this->addEmailMethod('old', 'old@example.test');
+        $old = (new RecoveryCodeService($this->codes))->regenerate(self::USER);
+        $this->addMethod('aa', false);
+
+        $codes = $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
+
+        static::assertIsArray($codes);
+        static::assertCount(Defaults::RECOVERY_CODE_COUNT, $codes);
+        static::assertSame([], array_intersect($old, $codes));
     }
 
     public function testConfirmSecondMethodReturnsEmpty(): void
@@ -456,11 +378,132 @@ final class TwoFactorManagerTest extends TestCase
         static::assertSame($expected, $this->methods->rows[$setup['methodId']]->name);
     }
 
-    public function testStartTotpSetupWorksWhenOnlyANotYetImplementedMethodIsEnabled(): void
+    public function testProfileTotpSetupIsRefusedWhenTotpIsNotEnabled(): void
     {
-        // Only a not (yet) implemented method enabled: like the login, setup still offers totp.
         $this->enabled = [MethodType::Email];
-        static::assertArrayHasKey('methodId', $this->manager->startTotpSetup(self::USER, 'jane'));
+
+        try {
+            $this->manager->startTotpSetup(self::USER, 'jane');
+            static::fail('expected 403');
+        } catch (ManagementException $e) {
+            static::assertSame(403, $e->getStatusCode());
+            static::assertSame('MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED', $e->getErrorCode());
+        }
+        static::assertSame([], $this->methods->rows);
+    }
+
+    /**
+     * The forced setup keeps its own rule (SetupMethodOffer): TOTP is the fallback when nothing is offerable.
+     */
+    public function testForcedTotpSetupIsNotGatedByEnabledMethods(): void
+    {
+        $this->enabled = [MethodType::Email];
+        $issued = $this->challenges->issue(self::USER, 'administration', ['write'], 'setup');
+
+        $setup = $this->manager->startChallengeSetup($this->challenges->resolve($issued->token, 'administration'));
+
+        static::assertSame('totp', $this->methods->rows[$setup['methodId']]->type);
+    }
+
+    public function testStatusMarksAnEmailMethodWithChangedAddressUnusable(): void
+    {
+        $this->addEmailMethod('em');
+        $this->changeAddress('new@example.test');
+
+        $status = $this->report->status(self::USER);
+
+        static::assertFalse($status['configured']);
+        static::assertCount(1, $status['methods']);
+        static::assertSame('email', $status['methods'][0]['type']);
+        static::assertFalse($status['methods'][0]['usable']);
+        static::assertSame('n***@example.test', $status['methods'][0]['emailHint']);
+    }
+
+    public function testStatusListsUsableMethodsWithEmailHint(): void
+    {
+        $this->addMethod('aa');
+        $this->addEmailMethod('em');
+
+        $status = $this->report->status(self::USER);
+
+        static::assertTrue($status['configured']);
+        $byId = array_column($status['methods'], null, 'id');
+        static::assertTrue($byId['aa']['usable']);
+        static::assertArrayNotHasKey('emailHint', $byId['aa']);
+        static::assertTrue($byId['em']['usable']);
+        static::assertSame('j***@example.test', $byId['em']['emailHint']);
+        static::assertFalse($this->logger->has(self::USER_EMAIL));
+    }
+
+    public function testUnusableOnlyMethodUnderRequiredPolicyMeansSetupRequired(): void
+    {
+        $this->policy = Policy::Required;
+        $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
+        $this->addEmailMethod('em');
+        $this->changeAddress('new@example.test');
+
+        $status = $this->report->status(self::USER);
+
+        static::assertFalse($status['configured']);
+        static::assertTrue($status['setupRequired']);
+        static::assertSame('2026-06-14T12:00:00+00:00', $status['graceEndsAt']);
+    }
+
+    /**
+     * @return iterable<string, array{0: list<MethodType>, 1: bool, 2: bool, 3: bool}>
+     */
+    public static function emailSetupAllowedProvider(): iterable
+    {
+        yield 'email not enabled' => [[MethodType::Totp], true, true, false];
+        yield 'email only allowed, no method' => [[MethodType::Totp, MethodType::Email], true, false, true];
+        yield 'not email only, no method' => [[MethodType::Totp, MethodType::Email], false, false, false];
+        yield 'not email only, totp present' => [[MethodType::Totp, MethodType::Email], false, true, true];
+    }
+
+    /**
+     * @param list<MethodType> $enabled
+     */
+    #[DataProvider('emailSetupAllowedProvider')]
+    public function testStatusEmailSetupAllowed(array $enabled, bool $emailOnly, bool $withTotp, bool $expected): void
+    {
+        $this->enabled = $enabled;
+        $this->emailOnly = $emailOnly;
+        if ($withTotp) {
+            $this->addMethod('aa');
+        }
+
+        static::assertSame($expected, $this->report->status(self::USER)['emailSetupAllowed']);
+    }
+
+    public function testEmailSetupNotAllowedWithUsableEmailMethodOrWithoutAddress(): void
+    {
+        $this->enabled = [MethodType::Totp, MethodType::Email];
+        $this->emailOnly = true;
+        $this->addEmailMethod('em');
+        static::assertFalse($this->report->status(self::USER)['emailSetupAllowed']);
+
+        $this->changeAddress('new@example.test');
+        static::assertTrue($this->report->status(self::USER)['emailSetupAllowed'], 're-confirm after address change');
+
+        $this->changeAddress(' ');
+        static::assertFalse($this->report->status(self::USER)['emailSetupAllowed']);
+    }
+
+    /**
+     * Spec 3.1: removing the second-to-last method so that only e-mail remains is allowed (no lock-out).
+     */
+    public function testRemovingTotpSoThatOnlyEmailRemainsIsAllowedWithoutEmailOnly(): void
+    {
+        $this->enabled = [MethodType::Totp, MethodType::Email];
+        $this->addMethod('aa');
+        $this->addEmailMethod('em');
+        (new RecoveryCodeService($this->codes))->regenerate(self::USER);
+
+        $this->manager->removeMethod(self::USER, 'aa');
+
+        static::assertSame(['em'], array_keys($this->methods->rows));
+        static::assertSame(10, $this->report->status(self::USER)['recoveryRemaining']);
+        static::assertTrue($this->report->status(self::USER)['configured']);
     }
 
     public function testStatusListsOnlyConfirmedMethods(): void
@@ -469,7 +512,7 @@ final class TwoFactorManagerTest extends TestCase
         $this->addMethod('pending', false);
         (new RecoveryCodeService($this->codes))->regenerate(self::USER);
 
-        $status = $this->manager->status(self::USER);
+        $status = $this->report->status(self::USER);
 
         static::assertSame('optional', $status['policy']);
         static::assertTrue($status['configured']);
@@ -487,7 +530,7 @@ final class TwoFactorManagerTest extends TestCase
     {
         $this->policy = Policy::Required;
 
-        $status = $this->manager->status(self::USER);
+        $status = $this->report->status(self::USER);
 
         static::assertTrue($status['inGrace']);
         static::assertFalse($status['setupRequired']);
@@ -500,7 +543,7 @@ final class TwoFactorManagerTest extends TestCase
         $this->policy = Policy::Required;
         $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
 
-        $status = $this->manager->status(self::USER);
+        $status = $this->report->status(self::USER);
 
         static::assertTrue($status['setupRequired']);
         static::assertFalse($status['inGrace']);
@@ -512,7 +555,7 @@ final class TwoFactorManagerTest extends TestCase
         $this->policy = Policy::Required;
         $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-2 days'), null, false, null, null, 0, null, null));
 
-        $status = $this->manager->status(self::USER);
+        $status = $this->report->status(self::USER);
 
         static::assertTrue($status['inGrace']);
         static::assertSame('2026-06-20T12:00:00+00:00', $status['graceEndsAt']);
@@ -523,7 +566,7 @@ final class TwoFactorManagerTest extends TestCase
         $this->policy = Policy::Required;
         $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-30 days'), null, true, null, null, 0, null, null));
 
-        $status = $this->manager->status(self::USER);
+        $status = $this->report->status(self::USER);
 
         static::assertTrue($status['exempt']);
         static::assertFalse($status['setupRequired']);
@@ -535,10 +578,10 @@ final class TwoFactorManagerTest extends TestCase
         $this->addMethod('aa');
         $this->states->save(new UserState(self::ADMIN, null, null, true, null, null, 0, null, null));
 
-        $list = $this->manager->usersStatus([self::USER, self::ADMIN]);
+        $list = $this->report->usersStatus([self::USER, self::ADMIN]);
 
-        static::assertSame(['configured' => true, 'exempt' => false, 'inGrace' => false], $list[self::USER]);
-        static::assertSame(['configured' => false, 'exempt' => true, 'inGrace' => false], $list[self::ADMIN]);
+        static::assertSame(['configured' => true, 'exempt' => false, 'inGrace' => false, 'types' => ['totp']], $list[self::USER]);
+        static::assertSame(['configured' => false, 'exempt' => true, 'inGrace' => false, 'types' => []], $list[self::ADMIN]);
     }
 
     public function testAuthorizeAdministration(): void
@@ -615,155 +658,5 @@ final class TwoFactorManagerTest extends TestCase
         $setup = $this->manager->startChallengeSetup($this->challenges->resolve($issued->token, 'administration'));
 
         static::assertStringContainsString('mail%40example.test', $setup['uri']);
-    }
-
-    private function setupChallenge(string $purpose = 'setup'): Challenge
-    {
-        $issued = $this->challenges->issue(self::USER, 'administration', ['write'], $purpose);
-
-        return $this->challenges->resolve($issued->token, 'administration');
-    }
-
-    private function reload(Challenge $c): Challenge
-    {
-        $pending = $this->challengeRows->rows[$c->id]->pendingMethodId;
-
-        return new Challenge($c->id, $c->userId, $c->clientId, $c->scopes, $c->purpose, $pending, $c->expiresAt);
-    }
-
-    private function allowEmailSetup(): void
-    {
-        $this->enabled = [MethodType::Totp, MethodType::Email];
-        $this->emailOnly = true;
-    }
-
-    public function testChallengeEmailSetupCreatesAPendingEmailMethodBoundToTheAddress(): void
-    {
-        $this->allowEmailSetup();
-        $challenge = $this->setupChallenge();
-
-        $id = $this->manager->startChallengeEmailSetup($challenge);
-
-        $method = $this->methods->find(self::USER, $id);
-        static::assertNotNull($method);
-        static::assertSame('email', $method->type);
-        static::assertNull($method->name);
-        static::assertNull($method->confirmedAt);
-        static::assertTrue($this->usableMethods()->isUsable($method, 'Jane@Example.test '));
-        static::assertFalse($this->usableMethods()->isUsable($method, 'other@example.test'));
-        static::assertSame($id, $this->reload($challenge)->pendingMethodId);
-        static::assertSame(0, $this->challengeRows->rows[$challenge->id]->attempts);
-    }
-
-    public function testChallengeEmailSetupReusesOnlyAStillUsablePendingEmailMethod(): void
-    {
-        $this->allowEmailSetup();
-        $challenge = $this->setupChallenge();
-        $first = $this->manager->startChallengeEmailSetup($challenge);
-
-        static::assertSame($first, $this->manager->startChallengeEmailSetup($this->reload($challenge)));
-        static::assertCount(1, $this->methods->rows);
-
-        $this->users->add(new UserInfo(self::USER, 'jane', 'changed@example.test', false));
-        $second = $this->manager->startChallengeEmailSetup($this->reload($challenge));
-
-        static::assertNotSame($first, $second);
-        static::assertSame($second, $this->reload($challenge)->pendingMethodId);
-    }
-
-    public function testSwitchingBetweenTotpAndEmailPendingMethods(): void
-    {
-        $this->allowEmailSetup();
-        $challenge = $this->setupChallenge();
-
-        $totp = $this->manager->startChallengeSetup($challenge)['methodId'];
-        $email = $this->manager->startChallengeEmailSetup($this->reload($challenge));
-        static::assertNotSame($totp, $email);
-        static::assertSame($email, $this->reload($challenge)->pendingMethodId);
-
-        $totpAgain = $this->manager->startChallengeSetup($this->reload($challenge))['methodId'];
-        static::assertNotSame($email, $totpAgain);
-        static::assertSame('totp', $this->methods->find(self::USER, $totpAgain)?->type);
-        static::assertSame($totpAgain, $this->reload($challenge)->pendingMethodId);
-        static::assertSame($totpAgain, $this->manager->startChallengeSetup($this->reload($challenge))['methodId']);
-
-        $emailAgain = $this->manager->startChallengeEmailSetup($this->reload($challenge));
-        static::assertSame('email', $this->methods->find(self::USER, $emailAgain)?->type);
-        static::assertSame($emailAgain, $this->reload($challenge)->pendingMethodId);
-        static::assertSame([$emailAgain], array_keys($this->methods->rows), 'replaced pending methods are removed');
-    }
-
-    /**
-     * A parallel mucki_2fa grant confirms the old pending method between the lookup and the delete.
-     */
-    public function testPendingMethodConfirmedInParallelIsNotDeletedWhenReplaced(): void
-    {
-        $this->allowEmailSetup();
-        $challenge = $this->setupChallenge();
-        $totp = $this->manager->startChallengeSetup($challenge)['methodId'];
-        $this->methods->confirmRightBeforeNextDeleteUnconfirmed = true;
-
-        $this->manager->startChallengeEmailSetup($this->reload($challenge));
-
-        $method = $this->methods->find(self::USER, $totp);
-        static::assertNotNull($method, 'the freshly confirmed method survives');
-        static::assertNotNull($method->confirmedAt);
-    }
-
-    public function testReplacingAnUnusablePendingEmailMethodRemovesItButNeverAConfirmedMethod(): void
-    {
-        $this->allowEmailSetup();
-        $this->addMethod('confirmed1');
-        $challenge = $this->setupChallenge();
-        $first = $this->manager->startChallengeEmailSetup($challenge);
-        $this->users->add(new UserInfo(self::USER, 'jane', 'changed@example.test', false));
-
-        $second = $this->manager->startChallengeEmailSetup($this->reload($challenge));
-
-        static::assertNull($this->methods->find(self::USER, $first));
-        static::assertNotNull($this->methods->find(self::USER, $second));
-        static::assertNotNull($this->methods->find(self::USER, 'confirmed1'));
-
-        $this->challengeRows->setPendingMethod($challenge->id, 'confirmed1');
-        $this->manager->startChallengeSetup($this->reload($challenge));
-        static::assertNotNull($this->methods->find(self::USER, 'confirmed1'), 'a confirmed method is never deleted');
-    }
-
-    public function testChallengeEmailSetupRefusedWhenEmailIsNotOffered(): void
-    {
-        $this->enabled = [MethodType::Email];
-        $this->emailOnly = false;
-
-        $this->expectException(ManagementException::class);
-        try {
-            $this->manager->startChallengeEmailSetup($this->setupChallenge());
-        } finally {
-            static::assertSame([], $this->methods->rows);
-        }
-    }
-
-    public function testChallengeEmailSetupRefusedForNonSetupPurpose(): void
-    {
-        $this->allowEmailSetup();
-
-        $this->expectException(ManagementException::class);
-        try {
-            $this->manager->startChallengeEmailSetup($this->setupChallenge('login'));
-        } finally {
-            static::assertSame([], $this->methods->rows);
-        }
-    }
-
-    public function testChallengeEmailSetupRefusedWithoutAddress(): void
-    {
-        $this->allowEmailSetup();
-        $this->users->add(new UserInfo(self::USER, 'jane', '  ', false));
-
-        $this->expectException(ManagementException::class);
-        try {
-            $this->manager->startChallengeEmailSetup($this->setupChallenge());
-        } finally {
-            static::assertSame([], $this->methods->rows);
-        }
     }
 }

@@ -14,21 +14,28 @@ namespace MuckiAdmin2FA\tests\Integration\Controller;
 use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRepository;
+use MuckiAdmin2FA\tests\Integration\Support\CodeTransportTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\ManagementApiTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\TokenEndpointTestBehaviour;
+use MuckiAdmin2FA\tests\Support\RecordingCodeTransport;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminFunctionalTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
+use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 final class SelfServiceControllerTest extends TestCase
 {
     use AdminFunctionalTestBehaviour;
+    use CodeTransportTestBehaviour;
     use ManagementApiTestBehaviour;
     use TokenEndpointTestBehaviour;
+
+    private RecordingCodeTransport $transport;
 
     protected function setUp(): void
     {
         $this->setUpTokenEndpoint();
+        $this->transport = $this->recordingCodeTransport();
     }
 
     protected function tearDown(): void
@@ -64,6 +71,9 @@ final class SelfServiceControllerTest extends TestCase
             ['POST', '/me/totp/' . Uuid::randomHex() . '/confirm'],
             ['DELETE', '/me/methods/' . Uuid::randomHex()],
             ['POST', '/me/recovery-codes'],
+            ['POST', '/me/email'],
+            ['POST', '/me/email/' . Uuid::randomHex() . '/resend'],
+            ['POST', '/me/email/' . Uuid::randomHex() . '/confirm'],
         ] as [$method, $path]) {
             [$status, $data] = $this->api($method, $path, $token, $method === 'POST' ? ['code' => '123456'] : null);
             static::assertSame(403, $status, $method . ' ' . $path . ' ' . json_encode($data));
@@ -178,6 +188,155 @@ final class SelfServiceControllerTest extends TestCase
         [$status] = $this->api('DELETE', '/me/devices/' . $own, $token);
         static::assertSame(204, $status);
         static::assertSame([], $repository->listForUser($this->userId));
+    }
+
+    public function testEmailSetupWithWrongCodesExhaustsTheChallenge(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(true);
+
+        [$status, $setup, $response] = $this->api('POST', '/me/email', $token);
+        static::assertSame(200, $status, (string) json_encode($setup));
+        static::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        static::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $setup['methodId']);
+        static::assertSame(substr($this->userEmail(), 0, 1) . '***@example.test', $setup['emailHint']);
+        static::assertContains($setup['resendIn'], [59, 60]);
+        $code = $this->mailedCode();
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $confirm = '/me/email/' . $setup['methodId'] . '/confirm';
+
+        [$status, $data] = $this->api('POST', $confirm, $token, []);
+        static::assertSame(400, $status);
+        static::assertSame('MUCKI_ADMIN_2FA__INVALID_INPUT', self::errorCode($data));
+        for ($i = 0; $i < 5; ++$i) {
+            [$status, $data] = $this->api('POST', $confirm, $token, ['code' => $wrong]);
+            static::assertSame(400, $status, (string) json_encode($data));
+            static::assertSame('MUCKI_ADMIN_2FA__INVALID_CODE', self::errorCode($data));
+        }
+        [$status, $data] = $this->api('POST', $confirm, $token, ['code' => $code]);
+        static::assertSame(400, $status, 'the challenge is exhausted: ' . json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__INVALID_CODE', self::errorCode($data));
+
+        [, $me] = $this->api('GET', '/me', $token);
+        static::assertSame([], $me['methods']);
+        static::assertFalse($me['configured']);
+    }
+
+    public function testImmediateResendIsThrottledAndUnknownMethodIs404(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(true);
+        [, $setup] = $this->api('POST', '/me/email', $token);
+
+        [$status, $data] = $this->api('POST', '/me/email/' . $setup['methodId'] . '/resend', $token);
+        static::assertSame(429, $status, (string) json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__EMAIL_THROTTLED', self::errorCode($data));
+        static::assertContains($data['errors'][0]['meta']['retry_after'] ?? null, [59, 60]);
+
+        [$status] = $this->api('POST', '/me/email/' . Uuid::randomHex() . '/resend', $token);
+        static::assertSame(404, $status);
+        [$status] = $this->api('POST', '/me/email/not-an-id/confirm', $token, ['code' => '123456']);
+        static::assertSame(404, $status);
+        static::assertCount(1, $this->transport->sent);
+    }
+
+    public function testEmailSetupOperatorGate(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(true, ['totp']);
+
+        [$status, $data] = $this->api('POST', '/me/email', $token);
+        static::assertSame(403, $status, (string) json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED', self::errorCode($data));
+
+        $this->enableEmail(false);
+        [$status, $data] = $this->api('POST', '/me/email', $token);
+        static::assertSame(403, $status, 'no other method and allowEmailOnly off: ' . json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED', self::errorCode($data));
+        static::assertSame(0, $this->countMethods());
+        static::assertSame([], $this->transport->sent);
+
+        $this->addConfirmedTotp();
+        [$status, $data] = $this->api('POST', '/me/email', $token);
+        static::assertSame(200, $status, (string) json_encode($data));
+        [$status, $data] = $this->api('POST', '/me/email/' . $data['methodId'] . '/confirm', $token, ['code' => $this->mailedCode()]);
+        static::assertSame(200, $status, (string) json_encode($data));
+        static::assertSame([], $data['recoveryCodes'], 'not the first method');
+    }
+
+    public function testTotpSetupIsRefusedWhenOnlyEmailIsEnabled(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(true, ['email']);
+
+        [$status, $data] = $this->api('POST', '/me/totp', $token);
+
+        static::assertSame(403, $status, (string) json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED', self::errorCode($data));
+        static::assertSame(0, $this->countMethods());
+    }
+
+    public function testStatusShowsAnUnusableEmailMethodAndReConfirmReplacesIt(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(true);
+        $old = $this->addConfirmedEmail('old-address@example.test');
+
+        [, $me] = $this->api('GET', '/me', $token);
+        static::assertFalse($me['configured']);
+        static::assertCount(1, $me['methods']);
+        static::assertSame('email', $me['methods'][0]['type']);
+        static::assertFalse($me['methods'][0]['usable']);
+        static::assertTrue($me['emailSetupAllowed']);
+
+        [$status, $setup] = $this->api('POST', '/me/email', $token);
+        static::assertSame(200, $status, (string) json_encode($setup));
+        [$status, $confirmed] = $this->api('POST', '/me/email/' . $setup['methodId'] . '/confirm', $token, ['code' => $this->mailedCode()]);
+        static::assertSame(200, $status, (string) json_encode($confirmed));
+        static::assertCount(10, $confirmed['recoveryCodes']);
+
+        [, $me] = $this->api('GET', '/me', $token);
+        static::assertTrue($me['configured']);
+        static::assertSame([$setup['methodId']], array_column($me['methods'], 'id'));
+        static::assertNotSame($old, $setup['methodId']);
+        static::assertTrue($me['methods'][0]['usable']);
+        static::assertSame($setup['emailHint'], $me['methods'][0]['emailHint']);
+        static::assertFalse($me['emailSetupAllowed']);
+    }
+
+    public function testRemovingTotpSoThatOnlyEmailRemainsIsAllowedWithoutEmailOnly(): void
+    {
+        $token = $this->accessToken(true);
+        $this->enableEmail(false);
+        $totp = $this->addConfirmedTotp();
+        $this->addConfirmedEmail();
+
+        [$status] = $this->api('DELETE', '/me/methods/' . $totp, $token);
+
+        static::assertSame(204, $status);
+        [, $me] = $this->api('GET', '/me', $token);
+        static::assertTrue($me['configured']);
+        static::assertSame(['email'], array_column($me['methods'], 'type'));
+    }
+
+    /**
+     * @param list<string> $enabled
+     */
+    private function enableEmail(bool $emailOnly, array $enabled = ['totp', 'email']): void
+    {
+        $this->enableCodeMails();
+        $config = $this->getContainer()->get(SystemConfigService::class);
+        $config->set(self::CONFIG_PREFIX . 'enabledMethods', $enabled);
+        $config->set(self::CONFIG_PREFIX . 'allowEmailOnly', $emailOnly);
+    }
+
+    private function mailedCode(): string
+    {
+        static::assertNotSame([], $this->transport->sent, 'a code mail must have been recorded');
+        $mail = $this->transport->sent[array_key_last($this->transport->sent)];
+        static::assertSame(1, preg_match('/^\s{4}(\d{6})$/m', (string) $mail->getTextBody(), $m));
+
+        return $m[1];
     }
 
     /**

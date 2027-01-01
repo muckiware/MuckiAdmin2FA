@@ -256,6 +256,18 @@ final class RepositoriesTest extends TestCase
         static::assertNotNull($repository->find($this->userId, $confirmed));
     }
 
+    public function testListUnconfirmedReturnsOnlyOwnPendingMethods(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pending = Uuid::randomHex();
+        $repository->insert(new MethodRecord($pending, $this->userId, 'email', null, 'enc', null, null, null, $now));
+        $repository->insert(new MethodRecord(Uuid::randomHex(), $this->userId, 'totp', null, 'enc', $now, null, null, $now));
+
+        static::assertSame([$pending], array_map(static fn (MethodRecord $m): string => $m->id, $repository->listUnconfirmed($this->userId)));
+        static::assertSame([], $repository->listUnconfirmed(Uuid::randomHex()));
+    }
+
     public function testMethodMarkUsedRejectsOlderOrEqualStep(): void
     {
         $repository = new MethodRepository($this->connection, new Clock());

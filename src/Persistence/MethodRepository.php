@@ -42,6 +42,20 @@ final class MethodRepository implements MethodStorage
         return array_values(array_map($this->hydrate(...), $rows));
     }
 
+    /**
+     * @return list<MethodRecord>
+     */
+    public function listUnconfirmed(string $userId): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT * FROM `' . Schema::TABLE_METHOD . '` WHERE `user_id` = :userId AND `confirmed_at` IS NULL'
+            . ' ORDER BY `created_at`',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+
+        return array_values(array_map($this->hydrate(...), $rows));
+    }
+
     public function find(string $userId, string $methodId): ?MethodRecord
     {
         $row = $this->connection->fetchAssociative(
