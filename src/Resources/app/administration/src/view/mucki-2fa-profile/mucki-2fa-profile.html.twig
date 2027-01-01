@@ -1,0 +1,368 @@
+{% block mucki_2fa_profile %}
+<div class="mucki-2fa-profile">
+    {% block mucki_2fa_profile_load_error %}
+    <mt-card
+        v-if="loadFailed"
+        class="mucki-2fa-profile__card"
+        position-identifier="mucki-2fa-profile-load-error"
+        :title="$t('mucki-admin-2fa.profile.tabTitle')"
+    >
+        <mt-banner
+            variant="critical"
+            :closable="false"
+        >
+            {{ $t('mucki-admin-2fa.profile.errorLoad') }}
+        </mt-banner>
+        <mt-button
+            class="mucki-2fa-profile__retry"
+            variant="secondary"
+            size="small"
+            @click="loadAll"
+        >
+            {{ $t('mucki-admin-2fa.profile.buttonRetry') }}
+        </mt-button>
+    </mt-card>
+    {% endblock %}
+
+    <template v-else>
+        {% block mucki_2fa_profile_status %}
+        <mt-card
+            class="mucki-2fa-profile__card mucki-2fa-profile__status"
+            position-identifier="mucki-2fa-profile-status"
+            :title="$t('mucki-admin-2fa.profile.status.cardTitle')"
+            :is-loading="isLoading"
+        >
+            <template v-if="status">
+                <mt-banner
+                    class="mucki-2fa-profile__status-banner"
+                    :variant="statusVariant"
+                    :title="statusTitle"
+                    :closable="false"
+                >
+                    {{ statusDescription }}
+                </mt-banner>
+
+                <mt-banner
+                    v-if="isPolicyOff"
+                    class="mucki-2fa-profile__policy-off"
+                    variant="neutral"
+                    :closable="false"
+                >
+                    {{ $t('mucki-admin-2fa.profile.status.policyOff') }}
+                </mt-banner>
+            </template>
+        </mt-card>
+        {% endblock %}
+
+        {% block mucki_2fa_profile_methods %}
+        <mt-card
+            class="mucki-2fa-profile__card mucki-2fa-profile__methods"
+            position-identifier="mucki-2fa-profile-methods"
+            :title="$t('mucki-admin-2fa.profile.methods.cardTitle')"
+            :is-loading="isLoading"
+        >
+            <table
+                v-if="methods2fa.length"
+                class="mucki-2fa-profile__table"
+            >
+                <thead>
+                    <tr>
+                        <th>{{ $t('mucki-admin-2fa.profile.methods.columnName') }}</th>
+                        <th>{{ $t('mucki-admin-2fa.profile.methods.columnType') }}</th>
+                        <th>{{ $t('mucki-admin-2fa.profile.methods.columnLastUsed') }}</th>
+                        <th><span class="mucki-2fa-profile__sr-only">{{ $t('mucki-admin-2fa.profile.columnActions') }}</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="method in methods2fa"
+                        :key="method.id"
+                        class="mucki-2fa-profile__method"
+                    >
+                        <td class="mucki-2fa-profile__method-name">
+                            {{ methodLabel(method) }}
+                            <div
+                                v-if="methodEnrolment(method)"
+                                class="mucki-2fa-profile__method-enrolment"
+                            >
+                                {{ methodEnrolment(method) }}
+                            </div>
+                        </td>
+                        <td>{{ methodTypeLabel(method) }}</td>
+                        <td>{{ dateOrNever(method.lastUsedAt) }}</td>
+                        <td class="mucki-2fa-profile__actions-cell">
+                            <mt-button
+                                class="mucki-2fa-profile__remove-method"
+                                variant="critical"
+                                size="small"
+                                :disabled="busy"
+                                @click="onRemoveMethod(method)"
+                            >
+                                {{ $t('mucki-admin-2fa.profile.methods.buttonRemove') }}
+                            </mt-button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <p
+                v-else
+                class="mucki-2fa-profile__empty"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.empty') }}
+            </p>
+
+            <mt-button
+                class="mucki-2fa-profile__add-method"
+                variant="primary"
+                size="small"
+                :disabled="busy || isLoading"
+                @click="onAddMethod"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.buttonAdd') }}
+            </mt-button>
+        </mt-card>
+        {% endblock %}
+
+        {% block mucki_2fa_profile_recovery %}
+        <mt-card
+            class="mucki-2fa-profile__card mucki-2fa-profile__recovery"
+            position-identifier="mucki-2fa-profile-recovery"
+            :title="$t('mucki-admin-2fa.profile.recovery.cardTitle')"
+            :is-loading="isLoading"
+        >
+            <p class="mucki-2fa-profile__recovery-remaining">
+                {{ isConfigured
+                    ? $t('mucki-admin-2fa.profile.recovery.remaining', { count: recoveryRemaining })
+                    : $t('mucki-admin-2fa.profile.recovery.notConfigured') }}
+            </p>
+            <mt-banner
+                v-if="fewRecoveryCodes"
+                class="mucki-2fa-profile__recovery-few"
+                variant="attention"
+                :closable="false"
+            >
+                {{ $t('mucki-admin-2fa.profile.recovery.few') }}
+            </mt-banner>
+            <mt-button
+                class="mucki-2fa-profile__regenerate"
+                variant="secondary"
+                size="small"
+                :disabled="busy || isLoading || !isConfigured"
+                @click="onRegenerate"
+            >
+                {{ $t('mucki-admin-2fa.profile.recovery.buttonRegenerate') }}
+            </mt-button>
+        </mt-card>
+        {% endblock %}
+
+        {% block mucki_2fa_profile_devices %}
+        <mt-card
+            class="mucki-2fa-profile__card mucki-2fa-profile__devices"
+            position-identifier="mucki-2fa-profile-devices"
+            :title="$t('mucki-admin-2fa.profile.devices.cardTitle')"
+            :is-loading="isLoading"
+        >
+            <table
+                v-if="devices.length"
+                class="mucki-2fa-profile__table"
+            >
+                <thead>
+                    <tr>
+                        <th>{{ $t('mucki-admin-2fa.profile.devices.columnName') }}</th>
+                        <th>{{ $t('mucki-admin-2fa.profile.devices.columnCreated') }}</th>
+                        <th>{{ $t('mucki-admin-2fa.profile.devices.columnLastUsed') }}</th>
+                        <th>{{ $t('mucki-admin-2fa.profile.devices.columnExpires') }}</th>
+                        <th><span class="mucki-2fa-profile__sr-only">{{ $t('mucki-admin-2fa.profile.columnActions') }}</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="device in devices"
+                        :key="device.id"
+                        class="mucki-2fa-profile__device"
+                    >
+                        <td class="mucki-2fa-profile__device-name">{{ device.name || $t('mucki-admin-2fa.profile.devices.unknown') }}</td>
+                        <td>{{ dateOf(device.createdAt) }}</td>
+                        <td>{{ dateOrNever(device.lastUsedAt) }}</td>
+                        <td>{{ dateOf(device.expiresAt) }}</td>
+                        <td class="mucki-2fa-profile__actions-cell">
+                            <mt-button
+                                class="mucki-2fa-profile__revoke-device"
+                                variant="secondary"
+                                size="small"
+                                :disabled="busy"
+                                @click="onRevokeDevice(device)"
+                            >
+                                {{ $t('mucki-admin-2fa.profile.devices.buttonRevoke') }}
+                            </mt-button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <p
+                v-else
+                class="mucki-2fa-profile__empty"
+            >
+                {{ $t('mucki-admin-2fa.profile.devices.empty') }}
+            </p>
+        </mt-card>
+        {% endblock %}
+    </template>
+
+    {% block mucki_2fa_profile_verify_modal %}
+    <sw-verify-user-modal
+        v-if="showVerifyModal"
+        @verified="onVerified"
+        @close="onVerifyClose"
+    />
+    {% endblock %}
+
+    {% block mucki_2fa_profile_add_modal %}
+    <sw-modal
+        v-if="modalStep"
+        class="mucki-2fa-profile__modal"
+        :title="addModalTitle"
+        variant="small"
+        :is-loading="busy && modalStep === 'name'"
+        :closable="modalStep !== 'codes'"
+        @modal-close="closeAddModal()"
+    >
+        <form
+            v-if="modalStep === 'name'"
+            class="mucki-2fa-profile__name-step"
+            @submit.prevent="onStartSetup"
+        >
+            <p class="mucki-2fa-profile__hint">
+                {{ $t('mucki-admin-2fa.profile.methods.nameHint') }}
+            </p>
+            <mt-text-field
+                class="mucki-2fa-profile__name"
+                name="mucki-2fa-method-name"
+                :label="$t('mucki-admin-2fa.profile.methods.labelName')"
+                :placeholder="$t('mucki-admin-2fa.profile.methods.defaultName')"
+                :model-value="methodName"
+                :disabled="busy"
+                @update:model-value="onMethodNameInput"
+            />
+        </form>
+
+        <mucki-2fa-totp-setup
+            v-else-if="modalStep === 'setup' && setup"
+            ref="totpSetup"
+            mode="profile"
+            :setup="setup"
+            :is-loading="busy"
+            :error-message="setupError"
+            @submit="onConfirmSetup"
+        />
+
+        <mucki-2fa-recovery-codes
+            v-else-if="modalStep === 'codes'"
+            :codes="recoveryCodes"
+            @confirm="closeAddModal()"
+        />
+
+        <template #modal-footer>
+            <mt-button
+                v-if="modalStep !== 'codes'"
+                size="small"
+                variant="secondary"
+                :disabled="busy"
+                @click="closeAddModal()"
+            >
+                {{ $t('global.default.cancel') }}
+            </mt-button>
+            <mt-button
+                v-if="modalStep === 'name'"
+                class="mucki-2fa-profile__start-setup"
+                size="small"
+                variant="primary"
+                :disabled="busy"
+                :is-loading="busy"
+                @click="onStartSetup"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.buttonNext') }}
+            </mt-button>
+        </template>
+    </sw-modal>
+    {% endblock %}
+
+    {% block mucki_2fa_profile_remove_modal %}
+    <sw-modal
+        v-if="methodToRemove"
+        class="mucki-2fa-profile__modal mucki-2fa-profile__remove-modal"
+        :title="$t('mucki-admin-2fa.profile.methods.removeTitle')"
+        variant="small"
+        @modal-close="onCancelRemove"
+    >
+        <p>{{ $t('mucki-admin-2fa.profile.methods.removeText', { name: methodLabel(methodToRemove) }) }}</p>
+        <template v-if="isLastMethod">
+            <mt-banner
+                class="mucki-2fa-profile__remove-last"
+                variant="critical"
+                :closable="false"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.removeLastText') }}
+                {{ isPolicyRequired ? '' : $t('mucki-admin-2fa.profile.methods.removeLastOptional') }}
+            </mt-banner>
+            <mt-banner
+                v-if="isPolicyRequired"
+                class="mucki-2fa-profile__remove-last-required"
+                variant="attention"
+                :closable="false"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.removeLastRequired') }}
+            </mt-banner>
+        </template>
+
+        <template #modal-footer>
+            <mt-button
+                size="small"
+                variant="secondary"
+                @click="onCancelRemove"
+            >
+                {{ $t('global.default.cancel') }}
+            </mt-button>
+            <mt-button
+                class="mucki-2fa-profile__confirm-remove"
+                size="small"
+                variant="critical"
+                @click="onConfirmRemove"
+            >
+                {{ $t('mucki-admin-2fa.profile.methods.buttonRemove') }}
+            </mt-button>
+        </template>
+    </sw-modal>
+    {% endblock %}
+
+    {% block mucki_2fa_profile_regenerate_modal %}
+    <sw-modal
+        v-if="showRegenerateConfirm"
+        class="mucki-2fa-profile__modal mucki-2fa-profile__regenerate-modal"
+        :title="$t('mucki-admin-2fa.profile.recovery.regenerateTitle')"
+        variant="small"
+        @modal-close="onCancelRegenerate"
+    >
+        <p>{{ $t('mucki-admin-2fa.profile.recovery.regenerateText') }}</p>
+
+        <template #modal-footer>
+            <mt-button
+                size="small"
+                variant="secondary"
+                @click="onCancelRegenerate"
+            >
+                {{ $t('global.default.cancel') }}
+            </mt-button>
+            <mt-button
+                class="mucki-2fa-profile__confirm-regenerate"
+                size="small"
+                variant="primary"
+                @click="onConfirmRegenerate"
+            >
+                {{ $t('mucki-admin-2fa.profile.recovery.buttonRegenerate') }}
+            </mt-button>
+        </template>
+    </sw-modal>
+    {% endblock %}
+</div>
+{% endblock %}

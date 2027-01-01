@@ -1,0 +1,189 @@
+{% block mucki_2fa_login_step %}
+<div class="mucki-2fa-login-step">
+    {% block mucki_2fa_login_step_headline %}
+    <div class="sw-login__heading">
+        <h1 class="sw-login__content-headline">
+            {{ headline }}
+        </h1>
+    </div>
+    {% endblock %}
+
+    {% block mucki_2fa_login_step_fatal %}
+    <template v-if="fatalMessage">
+        <mt-banner
+            class="mucki-2fa-login-step__fatal"
+            variant="critical"
+            :closable="false"
+        >
+            {{ fatalMessage }}
+        </mt-banner>
+
+        <mt-button
+            class="mucki-2fa-login-step__back-action"
+            variant="primary"
+            size="default"
+            :block="true"
+            @click="onBackToLogin"
+        >
+            {{ $t('mucki-admin-2fa.login.buttonBackToLogin') }}
+        </mt-button>
+    </template>
+    {% endblock %}
+
+    {% block mucki_2fa_login_step_recovery_codes %}
+    <mucki-2fa-recovery-codes
+        v-else-if="view === 'recoveryCodes'"
+        :codes="recoveryCodes"
+        @confirm="onRecoveryCodesConfirmed"
+    />
+    {% endblock %}
+
+    {% block mucki_2fa_login_step_setup %}
+    <template v-else-if="view === 'setup'">
+        <div
+            v-if="!setup"
+            class="mucki-2fa-login-step__loader"
+            role="status"
+        >
+            <mt-loader size="32px" />
+        </div>
+
+        <mucki-2fa-totp-setup
+            v-else
+            ref="totpSetup"
+            :setup="setup"
+            :is-loading="isLoading"
+            :error-message="errorMessage"
+            @submit="onSubmitSetupCode"
+        >
+            <template #beforeSubmit>
+                <mt-checkbox
+                    v-if="showRememberDevice"
+                    class="mucki-2fa-login-step__remember"
+                    :checked="rememberDevice"
+                    :label="$t('mucki-admin-2fa.login.labelRememberDevice', { days: challenge.rememberDeviceDays })"
+                    @update:checked="rememberDevice = $event"
+                />
+            </template>
+        </mucki-2fa-totp-setup>
+
+        <button
+            type="button"
+            class="mucki-2fa-login-step__link"
+            @click="onBackToLogin"
+        >
+            {{ $t('mucki-admin-2fa.login.buttonBackToLogin') }}
+        </button>
+    </template>
+    {% endblock %}
+
+    {% block mucki_2fa_login_step_code %}
+    <form
+        v-else
+        class="mucki-2fa-login-step__form"
+        @submit.prevent="onSubmitCode"
+    >
+        <p class="mucki-2fa-login-step__description">
+            {{ view === 'recovery' ? $t('mucki-admin-2fa.login.descriptionRecovery') : $t('mucki-admin-2fa.login.descriptionCode') }}
+        </p>
+
+        {% block mucki_2fa_login_step_methods %}
+        <div
+            v-if="showMethodSelection"
+            class="mucki-2fa-login-step__methods"
+            role="group"
+        >
+            <mt-button
+                v-for="item in codeMethods"
+                :key="item"
+                type="button"
+                size="small"
+                :variant="item === method ? 'primary' : 'secondary'"
+                @click="onSelectMethod(item)"
+            >
+                {{ $t(`mucki-admin-2fa.login.method.${item}`) }}
+            </mt-button>
+        </div>
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_code_field %}
+        <mt-text-field
+            :key="view"
+            class="mucki-2fa-login-step__code"
+            name="mucki-2fa-code"
+            :label="codeLabel"
+            :model-value="code"
+            :autocomplete="view === 'recovery' ? 'off' : 'one-time-code'"
+            :disabled="isLoading"
+            required
+            @update:model-value="onCodeInput"
+        />
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_error %}
+        <mt-banner
+            v-if="errorMessage"
+            class="mucki-2fa-login-step__error"
+            variant="critical"
+            :closable="false"
+        >
+            {{ errorMessage }}
+        </mt-banner>
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_remember %}
+        <mt-checkbox
+            v-if="showRememberDevice"
+            class="mucki-2fa-login-step__remember"
+            :checked="rememberDevice"
+            :label="$t('mucki-admin-2fa.login.labelRememberDevice', { days: challenge.rememberDeviceDays })"
+            @update:checked="rememberDevice = $event"
+        />
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_submit %}
+        <mt-button
+            class="mucki-2fa-login-step__submit"
+            variant="primary"
+            size="default"
+            type="submit"
+            :block="true"
+            :disabled="!canSubmit"
+            :is-loading="isLoading || isFinished"
+        >
+            {{ $t('mucki-admin-2fa.login.buttonVerify') }}
+        </mt-button>
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_links %}
+        <div class="mucki-2fa-login-step__links">
+            <button
+                v-if="view === 'code'"
+                type="button"
+                class="mucki-2fa-login-step__link"
+                @click="onUseRecoveryCode"
+            >
+                {{ $t('mucki-admin-2fa.login.buttonUseRecoveryCode') }}
+            </button>
+            <button
+                v-else
+                type="button"
+                class="mucki-2fa-login-step__link"
+                @click="onUseAuthenticator"
+            >
+                {{ $t('mucki-admin-2fa.login.buttonUseAuthenticator') }}
+            </button>
+
+            <button
+                type="button"
+                class="mucki-2fa-login-step__link"
+                @click="onBackToLogin"
+            >
+                {{ $t('mucki-admin-2fa.login.buttonBackToLogin') }}
+            </button>
+        </div>
+        {% endblock %}
+    </form>
+    {% endblock %}
+</div>
+{% endblock %}

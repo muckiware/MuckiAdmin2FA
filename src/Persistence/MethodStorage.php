@@ -1,0 +1,53 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\Persistence;
+
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
+
+/**
+ * Storage contract for second factor methods (seam for unit tests).
+ */
+interface MethodStorage
+{
+    /**
+     * @return list<MethodRecord> only methods with confirmed_at set
+     */
+    public function listConfirmed(string $userId): array;
+
+    public function find(string $userId, string $methodId): ?MethodRecord;
+
+    /**
+     * Sets confirmed_at together with the enrolment audit (IP, user agent, via), only if not confirmed yet.
+     *
+     * @return bool true only for the request that confirmed the method (atomic)
+     */
+    public function confirm(string $methodId, EnrolmentContext $context): bool;
+
+    public function insert(MethodRecord $m): void;
+
+    public function delete(string $userId, string $methodId): void;
+
+    /**
+     * Removes confirmed and pending methods of the user.
+     */
+    public function deleteAllForUser(string $userId): void;
+
+    /**
+     * Removes the unconfirmed methods of this user that were created before $t.
+     */
+    public function deleteUnconfirmedForUserOlderThan(string $userId, \DateTimeImmutable $t): void;
+
+    /**
+     * @return bool true only if $step is newer than the stored last used step (atomic, replay guard)
+     */
+    public function markUsed(string $methodId, int $step): bool;
+}

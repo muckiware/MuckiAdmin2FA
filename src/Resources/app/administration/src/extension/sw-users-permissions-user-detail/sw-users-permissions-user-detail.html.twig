@@ -1,0 +1,12 @@
+{% block sw_settings_user_detail_content_inner %}
+{% parent %}
+
+{% block mucki_2fa_user_detail_card %}
+<mucki-2fa-user-card
+    v-if="muckiAdmin2faShowCard"
+    :user-id="user.id"
+    :target-is-admin="user.admin === true"
+    :current-user-id="muckiAdmin2faCurrentUserId"
+/>
+{% endblock %}
+{% endblock %}

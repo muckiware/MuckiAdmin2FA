@@ -1,0 +1,171 @@
+name: CI
+
+# Based on MuckiFacilityPlugin/.github/workflows/main.yml.
+# Matrix (spec §5.13): Shopware 6.6 x PHP 8.3/8.4, Shopware 6.7 x PHP 8.3/8.4/8.5 -> unit tests + PHPStan.
+# Integration (token endpoint, admin API) on 6.6/PHP 8.4 (league/oauth2-server 8) and 6.7/PHP 8.5 (league 9).
+# The plugin is required through a composer path repository, like a real installation: its dependencies
+# (otphp, bacon-qr-code, constant_time_encoding) are resolved on project level.
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+  pull_request:
+    branches:
+      - dev
+      - main
+  workflow_dispatch:
+
+env:
+  MODULE_NAME: MuckiAdmin2FA
+  MODULE_DIR: custom/plugins/MuckiAdmin2FA
+  COMPOSER_NAME: muckiware/admin-2fa-plugin
+  TEST_DATABASE_URL: "mysql://root:root@127.0.0.1:3306/db_test"
+  # TEST-ONLY dummy secret, never use it anywhere else. The HS256 JWT signer of the token endpoint needs
+  # at least 256 bit (32+ characters); phpunit.xml forces its own value of the same length anyway.
+  TEST_APP_SECRET: "ci-test-only-app-secret-not-for-production-0123456789abcdefghijkl"
+
+jobs:
+  unit:
+    name: Unit + PHPStan (SW ${{ matrix.shopware-version }}, PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shopware-version: 'v6.6.10.34', php-version: '8.3' }
+          - { shopware-version: 'v6.6.10.34', php-version: '8.4' }
+          - { shopware-version: 'v6.7.17.1', php-version: '8.3' }
+          - { shopware-version: 'v6.7.17.1', php-version: '8.4' }
+          - { shopware-version: 'v6.7.17.1', php-version: '8.5' }
+    steps:
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: mbstring, curl, dom, fileinfo, gd, iconv, intl, json, xml, pdo, phar, zip, sodium, pdo_mysql
+          tools: composer:v2
+          coverage: none
+
+      - name: Checkout Shopware
+        uses: actions/checkout@v4
+        with:
+          repository: shopware/production
+          ref: ${{ matrix.shopware-version }}
+
+      - name: Checkout ${{ env.COMPOSER_NAME }}
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.MODULE_DIR }}
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-${{ matrix.php-version }}-${{ matrix.shopware-version }}-${{ hashFiles(format('{0}/composer.json', env.MODULE_DIR)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.php-version }}-${{ matrix.shopware-version }}-
+
+      - name: Install Shopware and plugin dependencies
+        run: |
+          # See MuckiFacilityPlugin CI: shopware/conflicts vs. twig advisories (throwaway CI install only).
+          composer config --json policy.advisories.ignore '["twig/twig"]'
+          composer config repositories.admin2fa '{"type": "path", "url": "${{ env.MODULE_DIR }}", "options": {"symlink": true}}'
+          composer require --no-update \
+            shopware/core:${{ matrix.shopware-version }} \
+            shopware/administration:${{ matrix.shopware-version }} \
+            "${{ env.COMPOSER_NAME }}:@dev"
+          composer update --no-interaction --no-progress --no-scripts
+          composer require --dev --no-interaction --no-progress --no-scripts phpunit/phpunit:^11.5 phpstan/phpstan:^2.1
+
+      - name: Unit tests
+        working-directory: ${{ env.MODULE_DIR }}
+        run: ../../../vendor/bin/phpunit -c phpunit.unit.xml
+
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse -n --no-progress -c ${{ env.MODULE_DIR }}/phpstan.neon
+
+  integration:
+    name: Integration (SW ${{ matrix.shopware-version }}, PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shopware-version: 'v6.6.10.34', php-version: '8.4' }
+          - { shopware-version: 'v6.7.17.1', php-version: '8.5' }
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: db_test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: mbstring, curl, dom, fileinfo, gd, iconv, intl, json, xml, pdo, phar, zip, sodium, pdo_mysql
+          tools: composer:v2
+          coverage: none
+
+      - name: Checkout Shopware
+        uses: actions/checkout@v4
+        with:
+          repository: shopware/production
+          ref: ${{ matrix.shopware-version }}
+
+      - name: Checkout ${{ env.COMPOSER_NAME }}
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.MODULE_DIR }}
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-${{ matrix.php-version }}-${{ matrix.shopware-version }}-${{ hashFiles(format('{0}/composer.json', env.MODULE_DIR)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.php-version }}-${{ matrix.shopware-version }}-
+
+      - name: Install Shopware and plugin dependencies
+        run: |
+          composer config --json policy.advisories.ignore '["twig/twig"]'
+          composer config repositories.admin2fa '{"type": "path", "url": "${{ env.MODULE_DIR }}", "options": {"symlink": true}}'
+          composer require --no-update \
+            shopware/core:${{ matrix.shopware-version }} \
+            shopware/administration:${{ matrix.shopware-version }} \
+            shopware/elasticsearch:${{ matrix.shopware-version }} \
+            shopware/storefront:${{ matrix.shopware-version }} \
+            "${{ env.COMPOSER_NAME }}:@dev"
+          composer update --no-interaction --no-progress --no-scripts
+          composer require --dev --no-interaction --no-progress --no-scripts phpunit/phpunit:^11.5 symfony/browser-kit
+
+      - name: Install Shopware
+        run: |
+          echo APP_ENV=dev >> .env
+          echo APP_URL=http://localhost >> .env
+          echo DATABASE_URL=${{ env.TEST_DATABASE_URL }} >> .env
+          echo TEST_DATABASE_URL=${{ env.TEST_DATABASE_URL }} >> .env
+          echo APP_SECRET=${{ env.TEST_APP_SECRET }} >> .env
+          bin/console system:install --basic-setup
+          bin/console plugin:refresh
+
+      - name: Integration tests (standard run)
+        run: ./vendor/bin/phpunit --configuration="${{ env.MODULE_DIR }}"

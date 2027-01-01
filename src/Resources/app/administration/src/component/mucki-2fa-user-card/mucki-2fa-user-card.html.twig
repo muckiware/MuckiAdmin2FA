@@ -1,0 +1,196 @@
+{% block mucki_2fa_user_card %}
+<mt-card
+    class="mucki-2fa-user-card"
+    position-identifier="mucki-2fa-user-card"
+    :title="$t('mucki-admin-2fa.userAdmin.cardTitle')"
+    :is-loading="isLoading"
+>
+    {% block mucki_2fa_user_card_load_error %}
+    <template v-if="loadFailed">
+        <mt-banner
+            variant="critical"
+            :closable="false"
+        >
+            {{ $t('mucki-admin-2fa.userAdmin.errorLoad') }}
+        </mt-banner>
+        <mt-button
+            class="mucki-2fa-user-card__retry"
+            variant="secondary"
+            size="small"
+            @click="loadStatus"
+        >
+            {{ $t('mucki-admin-2fa.profile.buttonRetry') }}
+        </mt-button>
+    </template>
+    {% endblock %}
+
+    <template v-else-if="status">
+        {% block mucki_2fa_user_card_status %}
+        <mt-banner
+            class="mucki-2fa-user-card__status"
+            :variant="statusVariant"
+            :title="statusTitle"
+            :closable="false"
+        >
+            {{ statusDescription }}
+        </mt-banner>
+        {% endblock %}
+
+        {% block mucki_2fa_user_card_last_enrolment %}
+        <p
+            v-if="lastEnrolmentText"
+            class="mucki-2fa-user-card__last-enrolment"
+        >
+            {{ lastEnrolmentText }}
+        </p>
+        {% endblock %}
+
+        {% block mucki_2fa_user_card_restriction %}
+        <p
+            v-if="restrictionHint"
+            class="mucki-2fa-user-card__restriction"
+        >
+            {{ restrictionHint }}
+        </p>
+        {% endblock %}
+
+        {% block mucki_2fa_user_card_reset %}
+        <div
+            v-if="canReset"
+            class="mucki-2fa-user-card__section mucki-2fa-user-card__reset"
+        >
+            <h4 class="mucki-2fa-user-card__headline">{{ $t('mucki-admin-2fa.userAdmin.resetHeadline') }}</h4>
+            <p class="mucki-2fa-user-card__text">{{ $t('mucki-admin-2fa.userAdmin.resetDescription') }}</p>
+            <mt-button
+                class="mucki-2fa-user-card__reset-button"
+                variant="critical"
+                size="small"
+                :disabled="busy"
+                @click="onReset"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonReset') }}
+            </mt-button>
+        </div>
+        {% endblock %}
+
+        {% block mucki_2fa_user_card_exempt %}
+        <div
+            v-if="canExempt"
+            class="mucki-2fa-user-card__section mucki-2fa-user-card__exempt"
+        >
+            <h4 class="mucki-2fa-user-card__headline">{{ $t('mucki-admin-2fa.userAdmin.exemptHeadline') }}</h4>
+            <p class="mucki-2fa-user-card__text">{{ $t('mucki-admin-2fa.userAdmin.exemptDescription') }}</p>
+            <p class="mucki-2fa-user-card__exempt-state">
+                {{ isExempt ? $t('mucki-admin-2fa.userAdmin.exemptStateOn') : $t('mucki-admin-2fa.userAdmin.exemptStateOff') }}
+            </p>
+            <mt-button
+                v-if="isExempt"
+                class="mucki-2fa-user-card__exempt-remove"
+                variant="secondary"
+                size="small"
+                :disabled="busy"
+                @click="onRemoveExempt"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonExemptRemove') }}
+            </mt-button>
+            <mt-button
+                v-else
+                class="mucki-2fa-user-card__exempt-set"
+                variant="secondary"
+                size="small"
+                :disabled="busy"
+                @click="onSetExempt"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonExemptSet') }}
+            </mt-button>
+        </div>
+        {% endblock %}
+    </template>
+
+    {% block mucki_2fa_user_card_reset_modal %}
+    <sw-modal
+        v-if="showResetModal"
+        class="mucki-2fa-user-card__modal mucki-2fa-user-card__reset-modal"
+        :title="$t('mucki-admin-2fa.userAdmin.resetModalTitle')"
+        variant="small"
+        @modal-close="onCancelReset"
+    >
+        <p>{{ $t('mucki-admin-2fa.userAdmin.resetModalText') }}</p>
+        <ul class="mucki-2fa-user-card__list">
+            <li>{{ $t('mucki-admin-2fa.userAdmin.resetModalItemMethods') }}</li>
+            <li>{{ $t('mucki-admin-2fa.userAdmin.resetModalItemRecovery') }}</li>
+            <li>{{ $t('mucki-admin-2fa.userAdmin.resetModalItemDevices') }}</li>
+            <li>{{ $t('mucki-admin-2fa.userAdmin.resetModalItemChallenges') }}</li>
+        </ul>
+        <mt-banner
+            variant="attention"
+            :closable="false"
+        >
+            {{ $t('mucki-admin-2fa.userAdmin.resetModalGrace') }}
+        </mt-banner>
+
+        <template #modal-footer>
+            <mt-button
+                size="small"
+                variant="secondary"
+                @click="onCancelReset"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonCancel') }}
+            </mt-button>
+            <mt-button
+                class="mucki-2fa-user-card__reset-confirm"
+                size="small"
+                variant="critical"
+                @click="onConfirmReset"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonResetConfirm') }}
+            </mt-button>
+        </template>
+    </sw-modal>
+    {% endblock %}
+
+    {% block mucki_2fa_user_card_exempt_modal %}
+    <sw-modal
+        v-if="showExemptModal"
+        class="mucki-2fa-user-card__modal mucki-2fa-user-card__exempt-modal"
+        :title="$t('mucki-admin-2fa.userAdmin.exemptModalTitle')"
+        variant="small"
+        @modal-close="onCancelExempt"
+    >
+        <p>{{ $t('mucki-admin-2fa.userAdmin.exemptDescription') }}</p>
+        <mt-banner
+            variant="critical"
+            :closable="false"
+        >
+            {{ $t('mucki-admin-2fa.userAdmin.exemptWarning') }}
+        </mt-banner>
+
+        <template #modal-footer>
+            <mt-button
+                size="small"
+                variant="secondary"
+                @click="onCancelExempt"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonCancel') }}
+            </mt-button>
+            <mt-button
+                class="mucki-2fa-user-card__exempt-confirm"
+                size="small"
+                variant="critical"
+                @click="onConfirmExempt"
+            >
+                {{ $t('mucki-admin-2fa.userAdmin.buttonExemptConfirm') }}
+            </mt-button>
+        </template>
+    </sw-modal>
+    {% endblock %}
+
+    {% block mucki_2fa_user_card_verify_modal %}
+    <sw-verify-user-modal
+        v-if="showVerifyModal"
+        @verified="onVerified"
+        @close="onVerifyClose"
+    />
+    {% endblock %}
+</mt-card>
+{% endblock %}

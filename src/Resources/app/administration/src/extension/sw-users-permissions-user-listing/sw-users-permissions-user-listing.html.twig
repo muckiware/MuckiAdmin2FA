@@ -1,0 +1,14 @@
+{% block sw_settings_user_list_column_username_content %}
+{% parent %}
+
+{% block mucki_2fa_user_list_badge %}
+<span
+    v-if="muckiAdmin2faState(item)"
+    class="mucki-2fa-badge"
+    :class="muckiAdmin2faBadgeClass(item)"
+    :title="muckiAdmin2faBadgeText(item, 'Title')"
+>
+    {{ muckiAdmin2faBadgeText(item, '') }}
+</span>
+{% endblock %}
+{% endblock %}

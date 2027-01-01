@@ -1,0 +1,61 @@
+.mucki-2fa-login-step {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    .sw-login__heading {
+        margin-bottom: 0;
+    }
+
+    &__form {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    &__description {
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    &__methods {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    &__loader {
+        position: relative;
+        min-height: 120px;
+    }
+
+    &__links {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+    }
+
+    &__link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--color-text-brand-default, #0870ff);
+        font: inherit;
+        font-size: 14px;
+        text-decoration: underline;
+        cursor: pointer;
+        align-self: flex-start;
+
+        &:hover,
+        &:focus-visible {
+            text-decoration: none;
+        }
+    }
+
+    .mt-banner,
+    .mt-field,
+    .mt-checkbox {
+        margin-bottom: 0;
+    }
+}

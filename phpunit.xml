@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd"
+         bootstrap="tests/TestBootstrap.php"
+         executionOrder="random"
+         colors="true"
+>
+    <source>
+        <include>
+            <directory suffix=".php">src</directory>
+        </include>
+    </source>
+    <php>
+        <ini name="error_reporting" value="-1"/>
+        <server name="KERNEL_CLASS" value="Shopware\Core\Kernel"/>
+        <env name="APP_ENV" value="test"/>
+        <env name="APP_DEBUG" value="1"/>
+        <env name="SHELL_VERBOSITY" value="1"/>
+        <env name="SYMFONY_DEPRECATIONS_HELPER" value="disabled" />
+        <!-- The project .env APP_SECRET is too short for the HS256 JWT signer (needs >= 256 bit); test-only value. -->
+        <env name="APP_SECRET" value="mucki-admin-2fa-test-only-app-secret-0123456789abcdef0123456789" force="true"/>
+    </php>
+    <testsuites>
+        <testsuite name="MuckiAdmin2FA Testsuite">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

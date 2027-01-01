@@ -1,0 +1,53 @@
+{% sw_extends '@Administration/administration/index.html.twig' %}
+
+{#
+    Login page loader of MuckiAdmin2FA: Shopware does not load plugin bundles on the login page
+    (bootLogin() without loadPlugins()), the 2FA login step needs them. See CLAUDE.md "Admin-Bundle-Strategie".
+    - webpack (6.6): app.js already ran, Application.start() follows inline -> classic script before it.
+    - vite (6.7, master): the core entry is a deferred module -> hook window._swLoginOverrides and import
+      the plugin entry before window.startApplication() runs.
+    The bundle itself guards against a second evaluation (window.__muckiAdmin2faLoaded).
+#}
+{% block administration_login_scripts %}
+    {{ parent() }}
+
+    {% set muckiAdmin2faAssets = mucki_admin_2fa_login_assets() %}
+    {% for href in muckiAdmin2faAssets.css %}
+        <link rel="stylesheet" href="{{ href }}">
+    {% endfor %}
+
+    {% if muckiAdmin2faAssets.mode == 'webpack' %}
+        {% for src in muckiAdmin2faAssets.js %}
+            <script nonce="{{ cspNonce }}" src="{{ src }}"></script>
+        {% endfor %}
+    {% elseif muckiAdmin2faAssets.mode == 'vite' %}
+        <script nonce="{{ cspNonce }}">
+            (function () {
+                var entries = {{ muckiAdmin2faAssets.js|json_encode(constant('JSON_HEX_TAG') b-or constant('JSON_HEX_AMP') b-or constant('JSON_HEX_APOS') b-or constant('JSON_HEX_QUOT'))|raw }};
+
+                window._swLoginOverrides = window._swLoginOverrides || [];
+                window._swLoginOverrides.push(function () {
+                    var startApplication = window.startApplication;
+                    if (typeof startApplication !== 'function') {
+                        return;
+                    }
+
+                    window.startApplication = function () {
+                        var self = this;
+                        var args = arguments;
+                        var imports = entries.map(function (entry) {
+                            return import(entry);
+                        });
+
+                        // A failing plugin bundle must never keep the login page from starting.
+                        return Promise.all(imports).catch(function () {
+                            return null;
+                        }).then(function () {
+                            return startApplication.apply(self, args);
+                        });
+                    };
+                });
+            })();
+        </script>
+    {% endif %}
+{% endblock %}

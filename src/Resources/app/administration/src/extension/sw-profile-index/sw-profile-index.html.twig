@@ -1,0 +1,10 @@
+{% block sw_profile_index_tabs_item_search_preferences %}
+{% parent %}
+<sw-tabs-item
+    class="mucki-2fa-profile-tab"
+    :route="{ name: muckiAdmin2faRouteName }"
+    :title="$t('mucki-admin-2fa.profile.tabTitle')"
+>
+    {{ $t('mucki-admin-2fa.profile.tabTitle') }}
+</sw-tabs-item>
+{% endblock %}

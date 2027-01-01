@@ -1,0 +1,198 @@
+{
+    "mucki-admin-2fa": {
+        "general": {
+            "copy": "Copy",
+            "copied": "Copied",
+            "via": {
+                "login_setup": "login setup",
+                "profile": "profile"
+            }
+        },
+        "login": {
+            "headline": "Two-factor authentication",
+            "headlineSetup": "Set up two-factor authentication",
+            "headlineRecoveryCodes": "Your recovery codes",
+            "descriptionCode": "Enter the 6-digit code from your authenticator app.",
+            "descriptionRecovery": "Enter one of your recovery codes. Each code works only once.",
+            "labelCode": "Code",
+            "labelRecoveryCode": "Recovery code",
+            "labelRememberDevice": "Remember this device for {days} days",
+            "buttonVerify": "Verify",
+            "buttonUseRecoveryCode": "Use a recovery code",
+            "buttonUseAuthenticator": "Use a code from the authenticator app",
+            "buttonBackToLogin": "Back to login",
+            "method": {
+                "totp": "Authenticator app",
+                "recovery": "Recovery code"
+            },
+            "errorInvalidCode": "The code is invalid. Please try again.",
+            "errorThrottled": "Too many attempts. Please wait a moment and try again.",
+            "errorLocked": "Too many failed attempts. Please try again in {minutes} minutes.",
+            "errorChallengeExpired": "The login has expired. Please log in again.",
+            "errorChallengeExhausted": "Too many wrong codes for this login. Please log in again.",
+            "errorChallengeInvalid": "This login is no longer valid. Please log in again.",
+            "errorGeneral": "An error occurred during login. Please try again.",
+            "errorSetupFailed": "The setup could not be started. Please log in again.",
+            "noticeRelogin": "Please log in again. Your account requires a second factor."
+        },
+        "totpSetup": {
+            "description": "Two-factor authentication is mandatory for your account. Scan the QR code with an authenticator app or enter the key manually. Then confirm with the 6-digit code shown.",
+            "altQrCode": "QR code for the authenticator app",
+            "labelSecret": "Key for manual entry",
+            "linkOpenApp": "Open in authenticator app",
+            "labelCode": "6-digit code",
+            "buttonConfirm": "Set up and log in",
+            "descriptionProfile": "Scan the QR code with an authenticator app or enter the key manually. Then confirm with the 6-digit code shown.",
+            "buttonConfirmProfile": "Confirm and add"
+        },
+        "recoveryCodes": {
+            "description": "Keep these codes in a safe place, for example a password manager. Each code lets you log in once if you cannot access your authenticator app. The codes are shown only now.",
+            "buttonDownload": "Download (.txt)",
+            "labelSaved": "I have saved the codes",
+            "buttonContinue": "Continue",
+            "fileHeader": "Recovery codes for the Shopware administration. Each code is valid once."
+        },
+        "profile": {
+            "tabTitle": "Two-factor authentication",
+            "never": "Never",
+            "columnActions": "Actions",
+            "buttonRetry": "Reload",
+            "errorLoad": "The two-factor authentication settings could not be loaded.",
+            "errorGeneral": "The action failed. Please try again.",
+            "errorVerification": "The password confirmation has expired. Please start the action again.",
+            "status": {
+                "cardTitle": "Status",
+                "active": "Active",
+                "activeDescription": "In addition to your password, a code is requested when you log in.",
+                "notConfigured": "Not set up",
+                "notConfiguredDescription": "Two-factor authentication is not set up for your account yet. Add an authenticator app to better protect your account.",
+                "grace": "Grace period until {date}",
+                "graceNoDate": "Setup required, grace period running",
+                "graceDescription": "Two-factor authentication is mandatory for your account. Set it up before the grace period ends, otherwise your next login will require the setup.",
+                "setupRequired": "Mandatory – set up now",
+                "setupRequiredDescription": "Two-factor authentication is mandatory for your account and the grace period has ended. Set up an authenticator app now.",
+                "exempt": "Exempt (service account)",
+                "exemptDescription": "This account is exempt from mandatory two-factor authentication. No second factor is requested at login, even if methods are set up.",
+                "policyOff": "Two-factor authentication is currently switched off in this shop. Methods you set up stay stored and apply again once it is switched on."
+            },
+            "methods": {
+                "cardTitle": "Methods",
+                "columnName": "Name",
+                "columnType": "Type",
+                "columnLastUsed": "Last used",
+                "defaultName": "Authenticator app",
+                "empty": "No method is set up yet.",
+                "buttonAdd": "Add authenticator app",
+                "buttonRemove": "Remove",
+                "buttonNext": "Next",
+                "addTitle": "Add authenticator app",
+                "nameHint": "Optionally give the method a name, for example the name of the device. This helps you tell several apps apart.",
+                "labelName": "Name (optional)",
+                "notificationAdded": "The authenticator app has been added.",
+                "notificationRemoved": "The method has been removed.",
+                "removeTitle": "Remove method",
+                "removeText": "Do you really want to remove the method “{name}”? Codes from this app will no longer be accepted.",
+                "removeLastText": "This is your last method. All recovery codes and all remembered devices will be removed as well.",
+                "removeLastOptional": "Afterwards your password alone is enough to log in again.",
+                "removeLastRequired": "Two-factor authentication is mandatory for your account. You will have to set it up again at your next login.",
+                "enrolment": "Set up on {date} via {via} from IP {ip}",
+                "enrolmentDateOnly": "Set up on {date}"
+            },
+            "recovery": {
+                "cardTitle": "Recovery codes",
+                "remaining": "{count} unused recovery codes left.",
+                "notConfigured": "Recovery codes are available once a method is set up.",
+                "few": "Only a few codes are left. Generate new codes before they run out.",
+                "buttonRegenerate": "Generate new recovery codes",
+                "regenerateTitle": "Generate new recovery codes",
+                "regenerateText": "10 new codes will be generated. All previous codes become invalid.",
+                "modalTitle": "Your recovery codes"
+            },
+            "devices": {
+                "cardTitle": "Remembered devices",
+                "columnName": "Device",
+                "columnCreated": "Remembered on",
+                "columnLastUsed": "Last used",
+                "columnExpires": "Valid until",
+                "unknown": "Unknown device",
+                "empty": "No devices are remembered.",
+                "buttonRevoke": "Revoke",
+                "notificationRevoked": "The device has been revoked. A code will be requested there again at the next login."
+            }
+        },
+        "hint": {
+            "title": "Two-factor authentication",
+            "messageOptional": "Protect your account with two-factor authentication.",
+            "messageGrace": "Two-factor authentication is mandatory from {date}. Set it up in your profile now.",
+            "messageGraceNoDate": "Two-factor authentication will soon be mandatory for your account. Set it up in your profile now.",
+            "action": "Set up now"
+        },
+        "userAdmin": {
+            "cardTitle": "Two-factor authentication",
+            "status": {
+                "active": "Active",
+                "activeDescription": "A code is required in addition to the password when logging in.",
+                "missing": "Not set up",
+                "missingDescription": "This user has not set up two-factor authentication yet.",
+                "grace": "Not set up, grace period running",
+                "graceDescription": "Two-factor authentication is required. After the grace period, the next login of this user leads through the setup.",
+                "exempt": "Exempt (service account)",
+                "exemptDescription": "This user is exempt from the two-factor requirement and logs in with the password only, even if methods are set up."
+            },
+            "badge": {
+                "active": "2FA active",
+                "activeTitle": "Two-factor authentication is set up.",
+                "missing": "2FA missing",
+                "missingTitle": "Two-factor authentication is not set up.",
+                "grace": "2FA grace period",
+                "graceTitle": "Two-factor authentication is required and not set up yet, the grace period is running.",
+                "exempt": "2FA exempt",
+                "exemptTitle": "Exempt from the two-factor requirement (service account)."
+            },
+            "hintSelf": "You manage your own two-factor authentication in your profile.",
+            "hintAdminTarget": "Only an administrator can reset or change the two-factor authentication of an administrator.",
+            "resetHeadline": "Reset 2FA",
+            "resetDescription": "Removes all methods of this user, for example when the device with the authenticator app was lost.",
+            "buttonReset": "Reset 2FA",
+            "resetModalTitle": "Reset two-factor authentication",
+            "resetModalText": "The following is deleted for this user:",
+            "resetModalItemMethods": "all methods set up (authenticator apps)",
+            "resetModalItemRecovery": "all recovery codes",
+            "resetModalItemDevices": "all remembered devices",
+            "resetModalItemChallenges": "open login attempts; a lock after failed attempts is lifted",
+            "resetModalGrace": "The start of the grace period stays. If two-factor authentication is required and the grace period is over, the user has to set it up again right at the next login.",
+            "buttonResetConfirm": "Reset",
+            "buttonCancel": "Cancel",
+            "resetSuccess": "The two-factor authentication of the user has been reset.",
+            "exemptHeadline": "Exempt from the 2FA requirement (service account)",
+            "exemptDescription": "For service accounts that log in automatically with username and password, for example scripts, CI or integrations using the password grant.",
+            "exemptStateOn": "This user is exempt.",
+            "exemptStateOff": "This user is not exempt.",
+            "buttonExemptSet": "Exempt as service account",
+            "buttonExemptRemove": "Remove exemption",
+            "exemptModalTitle": "Exempt from the 2FA requirement",
+            "exemptWarning": "An exempt user logs in with the password only. A second factor is never requested, even if methods are set up. Only use this for service accounts with a strong password.",
+            "buttonExemptConfirm": "Exempt",
+            "exemptSetSuccess": "The user is now exempt from the two-factor requirement.",
+            "exemptRemovedSuccess": "The exemption from the two-factor requirement has been removed.",
+            "errorLoad": "The two-factor status could not be loaded.",
+            "errorSelf": "Your own two-factor authentication cannot be changed here. Use your profile instead.",
+            "errorAdminTarget": "Only an administrator may change the two-factor authentication of an administrator.",
+            "errorNotFound": "The user was not found.",
+            "errorForbidden": "You do not have the permission for this action.",
+            "errorVerification": "This action needs a confirmation with your password. Please try again.",
+            "errorGeneral": "The action failed. Please try again.",
+            "lastEnrolment": "Last set up: {date}, {via}, IP {ip}",
+            "lastEnrolmentDateOnly": "Last set up: {date}"
+        }
+    },
+    "sw-privileges": {
+        "additional_permissions": {
+            "mucki_admin_2fa": {
+                "label": "Two-factor authentication",
+                "reset": "Reset the 2FA of other users",
+                "exempt": "Exempt users from the 2FA requirement (service account)"
+            }
+        }
+    }
+}

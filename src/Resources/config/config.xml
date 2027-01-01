@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/shopware/platform/master/src/Core/System/SystemConfig/Schema/config.xsd">
+    <card>
+        <title>Two-factor authentication</title>
+        <title lang="de-DE">Zwei-Faktor-Authentifizierung</title>
+        <input-field type="single-select">
+            <name>policy</name>
+            <label>Policy</label>
+            <label lang="de-DE">Richtlinie</label>
+            <helpText>Off: no second factor. Optional: users may enable it. Required: every administration user must set it up within the grace period.</helpText>
+            <helpText lang="de-DE">Aus: kein zweiter Faktor. Optional: Benutzer können ihn aktivieren. Pflicht: jeder Administrationsbenutzer muss ihn innerhalb der Karenzzeit einrichten.</helpText>
+            <options>
+                <option>
+                    <id>off</id>
+                    <name>Off</name>
+                    <name lang="de-DE">Aus</name>
+                </option>
+                <option>
+                    <id>optional</id>
+                    <name>Optional</name>
+                    <name lang="de-DE">Optional</name>
+                </option>
+                <option>
+                    <id>required</id>
+                    <name>Required</name>
+                    <name lang="de-DE">Pflicht</name>
+                </option>
+            </options>
+            <defaultValue>optional</defaultValue>
+        </input-field>
+        <input-field type="int">
+            <name>gracePeriodDays</name>
+            <label>Grace period in days</label>
+            <label lang="de-DE">Karenzzeit in Tagen</label>
+            <helpText>Days a user may still log in without a second factor after the policy became required.</helpText>
+            <helpText lang="de-DE">Tage, die sich ein Benutzer nach Einführung der Pflicht noch ohne zweiten Faktor anmelden darf.</helpText>
+            <defaultValue>7</defaultValue>
+            <min>0</min>
+        </input-field>
+        <input-field type="int">
+            <name>rememberDeviceDays</name>
+            <label>Remember device for days</label>
+            <label lang="de-DE">Gerät merken für Tage</label>
+            <helpText>0 disables remembering devices, including devices remembered earlier. A shorter value also shortens existing remembered devices.</helpText>
+            <helpText lang="de-DE">0 schaltet das Merken von Geräten aus, auch bereits gemerkte Geräte. Ein kürzerer Wert verkürzt auch bestehende gemerkte Geräte.</helpText>
+            <defaultValue>30</defaultValue>
+            <min>0</min>
+        </input-field>
+        <input-field type="multi-select">
+            <name>enabledMethods</name>
+            <label>Enabled methods</label>
+            <label lang="de-DE">Aktivierte Methoden</label>
+            <options>
+                <option>
+                    <id>totp</id>
+                    <name>Authenticator app (TOTP)</name>
+                    <name lang="de-DE">Authenticator-App (TOTP)</name>
+                </option>
+            </options>
+            <defaultValue>["totp"]</defaultValue>
+        </input-field>
+        <input-field type="bool">
+            <name>notifyOnEnrolment</name>
+            <label>Notify users by mail about a new method</label>
+            <label lang="de-DE">Benutzer per Mail über eine neue Methode informieren</label>
+            <helpText>Sends a mail to the user whenever a second factor method is set up for their account (at login or in the profile), with date, IP address and browser. IP address and browser are stored with the method in any case (security audit).</helpText>
+            <helpText lang="de-DE">Schickt dem Benutzer eine Mail, sobald für sein Konto eine Zwei-Faktor-Methode eingerichtet wird (bei der Anmeldung oder im Profil), mit Datum, IP-Adresse und Browser. IP-Adresse und Browser werden in jedem Fall mit der Methode gespeichert (Sicherheits-Audit).</helpText>
+            <defaultValue>true</defaultValue>
+        </input-field>
+    </card>
+</config>

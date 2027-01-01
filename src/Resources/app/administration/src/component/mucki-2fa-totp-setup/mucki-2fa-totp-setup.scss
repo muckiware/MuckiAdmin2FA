@@ -1,0 +1,62 @@
+.mucki-2fa-totp-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    &__description {
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    &__qr {
+        display: flex;
+        justify-content: center;
+
+        img {
+            width: 200px;
+            height: 200px;
+            padding: 8px;
+            background: #fff;
+            border-radius: 4px;
+        }
+    }
+
+    &__secret {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    &__secret-label {
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    &__secret-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    &__secret-value {
+        flex: 1;
+        padding: 6px 8px;
+        border-radius: 4px;
+        background: var(--color-elevation-surface-sunken, #f0f2f5);
+        font-family: monospace;
+        font-size: 14px;
+        letter-spacing: 1px;
+        word-break: break-all;
+        user-select: all;
+    }
+
+    &__open-app {
+        font-size: 14px;
+    }
+
+    .mt-banner,
+    .mt-field,
+    .mt-checkbox {
+        margin-bottom: 0;
+    }
+}

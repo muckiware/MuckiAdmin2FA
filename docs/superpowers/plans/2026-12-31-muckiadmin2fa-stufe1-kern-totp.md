@@ -16,7 +16,7 @@
 - Daten liegen in eigenen Tabellen und werden per DBAL angesprochen, ohne DAL-Entities: Die Admin-UI spricht nur Plugin-Routen an.
 - Admin-Erweiterungen funktionieren in Shopware-Admin 6.6, 6.7 und `muckiware/master`.
 
-**Tech Stack:** PHP 8.3–8.5, Shopware 6.6/6.7, `league/oauth2-server` 8.5/9.5, `spomky-labs/otphp` ^11.3, `bacon/bacon-qr-code` ^3.0 (SVG, ohne GD), ext-sodium, PHPUnit 11, PHPStan Level 6, Vue 3 Admin.
+**Tech Stack:** PHP 8.3–8.5, Shopware 6.6/6.7, `league/oauth2-server` 8.5/9.5, `spomky-labs/otphp` ^11.4 (nicht ^11.3: `withLabel()`/`withIssuer()` gibt es erst ab 11.4), `bacon/bacon-qr-code` ^3.0 (SVG, ohne GD), ext-sodium, PHPUnit 11, PHPStan Level 6, Vue 3 Admin.
 
 **Spec:** `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md`
 
@@ -24,9 +24,9 @@
 
 **Composer und Plugin-Grundlagen**
 - `composer.json`: Name `muckiware/admin-2fa-plugin`, Version `0.1.0`, Typ `shopware-platform-plugin`, Plugin-Klasse `MuckiAdmin2FA\MuckiAdmin2FA`, Namespace `MuckiAdmin2FA\` → `src/`, Tests `MuckiAdmin2FA\tests\` → `tests/`.
-- `require`: `php: ~8.3.0 || ~8.4.0 || ~8.5.0`, `shopware/core: ~6.6.0 || ~6.7.0`, `spomky-labs/otphp: ^11.3`, `bacon/bacon-qr-code: ^3.0`, `ext-sodium: *`.
+- `require`: `php: ~8.3.0 || ~8.4.0 || ~8.5.0`, `shopware/core: ~6.6.0 || ~6.7.0`, `spomky-labs/otphp: ^11.4`, `bacon/bacon-qr-code: ^3.0`, `ext-sodium: *`.
 - `suggest`: `shopware/administration` und `muckiware/master`. Keines von beiden ist Pflicht.
-- Nur der Grant `password` wird ersetzt. `client_credentials`, `refresh_token`, SSO/Auth-Code (6.7) und fremde Grants (z. B. `heptacom_admin_open_auth_one_time_token`) bleiben unverändert.
+- Nur der Grant `password` wird ersetzt. `client_credentials`, `refresh_token`, SSO (6.7; der Auth-Code-Grant läuft über das Approve) und fremde Grants (z. B. `heptacom_admin_open_auth_one_time_token`) bleiben unverändert.
 
 **Konventionen**
 - Code: `declare(strict_types=1)`, `final` + `readonly` wo möglich, ≤ 30 Zeilen pro Methode, ≤ 4 Parameter, Early Returns, PSR-12.
@@ -126,7 +126,7 @@ tests/...                                     spiegelt src/, Integration unter t
   - `src/Resources/config/{services.xml,config.xml,routes.xml}`,
   - `tests/{TestBootstrap,UnitTestBootstrap}.php`.
 - Test: `tests/Service/SettingsTest.php`, `tests/MuckiAdmin2FATest.php`
-- Modify (Projekt): `/Users/torstenfreyda/shopdev/sw6/sw67/composer.json` per `ddev composer require muckiware/admin-2fa-plugin:@dev`
+- Modify (Projekt): `composer.json` des Shop-Projekts (sw67) per `ddev composer require muckiware/admin-2fa-plugin:@dev`
 
 Vorlagen für Bootstraps, `phpstan.neon` und den Autoloader sind die Dateien aus `MuckiFacilityPlugin` bzw. `MuckiFacilityMenuPlugin`. Plugin-Name und PSR-4-Zeile werden angepasst.
 

@@ -1,0 +1,93 @@
+{% block mucki_2fa_totp_setup %}
+<form
+    class="mucki-2fa-totp-setup"
+    @submit.prevent="onSubmit"
+>
+    {% block mucki_2fa_totp_setup_intro %}
+    <p class="mucki-2fa-totp-setup__description">
+        {{ descriptionText }}
+    </p>
+    {% endblock %}
+
+    {% block mucki_2fa_totp_setup_qr %}
+    <div
+        v-if="qrCodeSource"
+        class="mucki-2fa-totp-setup__qr"
+    >
+        <img
+            :src="qrCodeSource"
+            :alt="$t('mucki-admin-2fa.totpSetup.altQrCode')"
+            width="200"
+            height="200"
+        >
+    </div>
+    {% endblock %}
+
+    {% block mucki_2fa_totp_setup_secret %}
+    <div class="mucki-2fa-totp-setup__secret">
+        <span class="mucki-2fa-totp-setup__secret-label">
+            {{ $t('mucki-admin-2fa.totpSetup.labelSecret') }}
+        </span>
+        <div class="mucki-2fa-totp-setup__secret-row">
+            <code class="mucki-2fa-totp-setup__secret-value">{{ groupedSecret }}</code>
+            <mt-button
+                class="mucki-2fa-totp-setup__copy"
+                type="button"
+                size="small"
+                variant="secondary"
+                @click="onCopySecret"
+            >
+                {{ secretCopied ? $t('mucki-admin-2fa.general.copied') : $t('mucki-admin-2fa.general.copy') }}
+            </mt-button>
+        </div>
+        <a
+            v-if="otpauthUri"
+            class="mucki-2fa-totp-setup__open-app"
+            :href="otpauthUri"
+        >
+            {{ $t('mucki-admin-2fa.totpSetup.linkOpenApp') }}
+        </a>
+    </div>
+    {% endblock %}
+
+    {% block mucki_2fa_totp_setup_code %}
+    <mt-text-field
+        class="mucki-2fa-totp-setup__code"
+        name="mucki-2fa-setup-code"
+        :label="$t('mucki-admin-2fa.totpSetup.labelCode')"
+        :model-value="code"
+        autocomplete="one-time-code"
+        :disabled="isLoading"
+        required
+        @update:model-value="onCodeInput"
+    />
+    {% endblock %}
+
+    {% block mucki_2fa_totp_setup_error %}
+    <mt-banner
+        v-if="errorMessage"
+        class="mucki-2fa-totp-setup__error"
+        variant="critical"
+        :closable="false"
+    >
+        {{ errorMessage }}
+    </mt-banner>
+    {% endblock %}
+
+    <slot name="beforeSubmit"></slot>
+
+    {% block mucki_2fa_totp_setup_submit %}
+    <mt-button
+        class="mucki-2fa-totp-setup__submit"
+        variant="primary"
+        size="default"
+        type="submit"
+        :block="true"
+        :disabled="!canSubmit"
+        :is-loading="isLoading"
+    >
+        {{ submitText }}
+    </mt-button>
+    {% endblock %}
+</form>
+{% endblock %}

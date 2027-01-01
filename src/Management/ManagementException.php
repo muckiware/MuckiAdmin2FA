@@ -1,0 +1,101 @@
+<?php declare(strict_types=1);
+/**
+ * MuckiAdmin2FA
+ *
+ * @category   SW6 Plugin
+ * @package    MuckiAdmin2FA
+ * @copyright  Copyright (c) 2026 by Muckiware
+ * @license    MIT
+ * @author     Muckiware
+ *
+ */
+namespace MuckiAdmin2FA\Management;
+
+use Shopware\Core\Framework\ShopwareHttpException;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * A management operation was refused. Rendered by the core in the Shopware error format.
+ */
+final class ManagementException extends ShopwareHttpException
+{
+    public const CODE_USER_VERIFICATION_REQUIRED = 'MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED';
+    public const CODE_USER_REQUIRED = 'MUCKI_ADMIN_2FA__USER_REQUIRED';
+    public const CODE_INVALID_INPUT = 'MUCKI_ADMIN_2FA__INVALID_INPUT';
+    public const CODE_INVALID_CODE = 'MUCKI_ADMIN_2FA__INVALID_CODE';
+    public const CODE_NOT_FOUND = 'MUCKI_ADMIN_2FA__NOT_FOUND';
+    public const CODE_SELF_FORBIDDEN = 'MUCKI_ADMIN_2FA__SELF_FORBIDDEN';
+    public const CODE_ADMIN_TARGET_FORBIDDEN = 'MUCKI_ADMIN_2FA__ADMIN_TARGET_FORBIDDEN';
+    public const CODE_NO_METHOD = 'MUCKI_ADMIN_2FA__NO_METHOD';
+    public const CODE_CHALLENGE_PREFIX = 'MUCKI_ADMIN_2FA__CHALLENGE_';
+
+    private function __construct(
+        private readonly int $status,
+        private readonly string $errorCode,
+        string $message,
+    ) {
+        parent::__construct($message);
+    }
+
+    public function getStatusCode(): int
+    {
+        return $this->status;
+    }
+
+    public function getErrorCode(): string
+    {
+        return $this->errorCode;
+    }
+
+    public static function userVerificationRequired(): self
+    {
+        return new self(Response::HTTP_FORBIDDEN, self::CODE_USER_VERIFICATION_REQUIRED, 'A token confirmed with the password (scope user-verified) is required.');
+    }
+
+    public static function userRequired(): self
+    {
+        return new self(Response::HTTP_FORBIDDEN, self::CODE_USER_REQUIRED, 'This route requires a user, not an integration.');
+    }
+
+    public static function invalidInput(string $detail): self
+    {
+        return new self(Response::HTTP_BAD_REQUEST, self::CODE_INVALID_INPUT, $detail);
+    }
+
+    public static function invalidCode(): self
+    {
+        return new self(Response::HTTP_BAD_REQUEST, self::CODE_INVALID_CODE, 'The code is not valid.');
+    }
+
+    public static function notFound(): self
+    {
+        return new self(Response::HTTP_NOT_FOUND, self::CODE_NOT_FOUND, 'Not found.');
+    }
+
+    public static function selfForbidden(): self
+    {
+        return new self(Response::HTTP_FORBIDDEN, self::CODE_SELF_FORBIDDEN, 'This action is not allowed on your own account.');
+    }
+
+    public static function adminTargetForbidden(): self
+    {
+        return new self(Response::HTTP_FORBIDDEN, self::CODE_ADMIN_TARGET_FORBIDDEN, 'Only an administrator may change an administrator.');
+    }
+
+    public static function noMethod(): self
+    {
+        return new self(Response::HTTP_CONFLICT, self::CODE_NO_METHOD, 'No second factor is set up.');
+    }
+
+    /**
+     * Only the reason code of the challenge is revealed.
+     */
+    public static function challengeUnusable(string $reason): self
+    {
+        return new self(
+            Response::HTTP_UNAUTHORIZED,
+            self::CODE_CHALLENGE_PREFIX . strtoupper((string) preg_replace('/[^a-z]/', '', $reason)),
+            'The challenge cannot be used.'
+        );
+    }
+}

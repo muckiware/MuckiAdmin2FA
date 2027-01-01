@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd"
+         bootstrap="tests/UnitTestBootstrap.php"
+         colors="true">
+    <testsuites>
+        <testsuite name="MuckiAdmin2FA Unit Tests">
+            <file>tests/Service/SettingsTest.php</file>
+            <file>tests/Audit/AuditLoggerTest.php</file>
+            <file>tests/Crypto/SecretEncryptorTest.php</file>
+            <file>tests/Totp/TotpServiceTest.php</file>
+            <file>tests/Totp/QrCodeRendererTest.php</file>
+            <file>tests/Recovery/RecoveryCodeServiceTest.php</file>
+            <file>tests/Policy/RequirementEvaluatorTest.php</file>
+            <file>tests/Device/TrustedDeviceServiceTest.php</file>
+            <file>tests/Factor/LoginLockoutTest.php</file>
+            <file>tests/Challenge/ChallengeServiceTest.php</file>
+            <file>tests/Factor/FactorVerifierTest.php</file>
+            <file>tests/OAuth/LoginGateTest.php</file>
+            <file>tests/OAuth/TwoFactorRequiredExceptionTest.php</file>
+            <file>tests/OAuth/OAuthRateLimitResetterTest.php</file>
+            <file>tests/OAuth/CoreDriftTest.php</file>
+            <file>tests/OAuth/BearerUserResolverTest.php</file>
+            <file>tests/OAuth/GrantRegistrarTest.php</file>
+            <file>tests/OAuth/TokenResponseSubscriberTest.php</file>
+            <file>tests/OAuth/TwoFactorErrorSubscriberTest.php</file>
+            <file>tests/OAuth/TwoFactorCompletionTest.php</file>
+            <file>tests/OAuth/TwoFactorGrantUnitTest.php</file>
+            <file>tests/Management/TwoFactorManagerTest.php</file>
+            <file>tests/Twig/AdminBundleAssetsExtensionTest.php</file>
+            <file>tests/Enrolment/EnrolmentNotifierTest.php</file>
+        </testsuite>
+    </testsuites>
+</phpunit>
