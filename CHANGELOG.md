@@ -40,6 +40,9 @@ administration `shopware/administration` or `muckiware/master`.
   `ShopwarePasswordGrantType`, League method shapes, OAuth rate-limit keys, `ExternalTokenRemover` wiring).
 - CI matrix (GitHub Actions): 6.6 × PHP 8.3/8.4 and 6.7 × PHP 8.3/8.4/8.5 (unit + PHPStan), integration on
   6.6/8.4 and 6.7/8.5.
+- Release workflow (`.github/workflows/release.yml`): tag `vX.Y.Z` builds both admin artefacts and attaches the ZIP.
+- The release ZIP bundles a mini `vendor/` (otphp, bacon-qr-code, dasprid/enum, constant_time_encoding) for manual
+  installs; the project autoloader takes precedence, Composer installs are unaffected.
 
 ### Known limitations
 - SSO logins, external identity providers and integrations are not covered (by design).

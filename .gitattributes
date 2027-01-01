@@ -1,0 +1,14 @@
+# Release archive (git archive / GitHub source zip / Composer dist): only what a shop needs at runtime.
+# Kept: src/, composer.json, README.md, CHANGELOG.md, LICENSE.
+# The built admin artefacts (src/Resources/public/administration, gitignored) are added by
+# .github/workflows/release.yml; tests/Artifacts/release-archive-test.sh checks the result.
+/.github            export-ignore
+/tests              export-ignore
+/docs               export-ignore
+/bin                export-ignore
+/phpunit.xml        export-ignore
+/phpunit.unit.xml   export-ignore
+/phpstan.neon       export-ignore
+/CLAUDE.md          export-ignore
+/.gitignore         export-ignore
+/.gitattributes     export-ignore

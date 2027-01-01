@@ -187,6 +187,25 @@ Order: **first Vite, then Webpack.** The Vite build empties the folder (`emptyOu
 `assets/` alone. On the login page Shopware loads no plugin bundles; the plugin's login loader
 (`views/administration/index.html.twig`) loads the matching artefact itself.
 
+#### Release
+1. Bump `version` in `composer.json` and add a `### [X.Y.Z]` section to `CHANGELOG.md`, merge to `main`.
+2. Push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + the `composer.json` version).
+3. `.github/workflows/release.yml` builds both admin artefacts plugin-only (Vite in a 6.7 shop, Webpack in a 6.6 shop),
+   packs `git archive` of the tag plus both artefacts into `MuckiAdmin2FA-vX.Y.Z.zip`, verifies it
+   (`tests/Artifacts/release-archive-test.sh`) and attaches the ZIP and its `.sha256` to the GitHub release (created with
+   the CHANGELOG section as notes if missing). A failed run can be repeated via "Run workflow" with the tag.
+   Pull requests that change the workflow run it as a dry run (ZIP only as workflow artifact, no release).
+
+The ZIP is meant for manual installation (upload in the Shopware administration or unpacking into `custom/plugins`).
+It ships a **mini `vendor/`** with only the libraries neither Shopware 6.6 nor 6.7 brings: `spomky-labs/otphp`,
+`bacon/bacon-qr-code`, `dasprid/enum`, `paragonie/constant_time_encoding` (everything both Shopware versions ship, such as
+`psr/clock` or `symfony/deprecation-contracts`, is left to the shop). Its autoloader is appended, so the project's
+autoloader takes precedence when the project has one of these libraries itself. Composer installs (path/VCS repository)
+need no `vendor/` in the plugin: Composer installs the dependencies on project level, and the plugin loads its
+`vendor/autoload.php` only if it exists. They also contain no built administration: build it on the project
+(`bin/build-administration.sh`), as with other plugins. A Packagist update step is not part of the workflow yet (possible
+extension, see the Packagist job of MuckiSafeAgentPlugin).
+
 ### Tests (development)
 ```bash
 # unit
@@ -355,6 +374,25 @@ Nie geloggt: Secrets, Codes, Device-/Challenge-/Recovery-Tokens, Passwörter.
 Zwei Artefakte in `src/Resources/public/administration/` (gitignored): **erst Vite** (6.7/master, in einem 6.7-Shop
 bauen), **dann Webpack** (6.6, in einem 6.6-Shop bauen). Der Vite-Build leert den Ordner, Webpack lässt `.vite/` und
 `assets/` stehen. Das Release-Zip muss beide enthalten.
+
+#### Release
+1. `version` in `composer.json` erhöhen, Abschnitt `### [X.Y.Z]` in `CHANGELOG.md` ergänzen, nach `main` mergen.
+2. Tag pushen: `git tag vX.Y.Z && git push origin vX.Y.Z` (Tag = `v` + Version aus `composer.json`).
+3. `.github/workflows/release.yml` baut beide Admin-Artefakte nur für dieses Plugin (Vite in einem 6.7-Shop, Webpack in
+   einem 6.6-Shop), packt `git archive` des Tags plus beide Artefakte in `MuckiAdmin2FA-vX.Y.Z.zip`, prüft das Zip
+   (`tests/Artifacts/release-archive-test.sh`) und hängt Zip und `.sha256` an das GitHub-Release (legt es bei Bedarf mit
+   dem CHANGELOG-Abschnitt als Text an). Wiederholen per „Run workflow“ mit dem Tag. Pull Requests, die den Workflow
+   ändern, laufen als Probelauf (Zip nur als Workflow-Artefakt, kein Release).
+
+Das Zip ist für die manuelle Installation gedacht (Upload in der Shopware-Administration oder Entpacken nach
+`custom/plugins`). Es enthält ein **Mini-`vendor/`** nur mit den Bibliotheken, die weder Shopware 6.6 noch 6.7
+mitbringt: `spomky-labs/otphp`, `bacon/bacon-qr-code`, `dasprid/enum`, `paragonie/constant_time_encoding` (was beide
+Shopware-Versionen liefern, etwa `psr/clock` oder `symfony/deprecation-contracts`, kommt aus dem Shop). Dessen Autoloader
+wird hinten angehängt: Hat das Projekt eine dieser Bibliotheken selbst, gewinnt der Projekt-Autoloader.
+Composer-Installationen (Path/VCS) brauchen kein `vendor/` im Plugin: Composer installiert die Abhängigkeiten im Projekt,
+und das Plugin lädt `vendor/autoload.php` nur, wenn es existiert. Sie enthalten auch keine gebaute Administration: im
+Projekt selbst bauen (`bin/build-administration.sh`), wie bei anderen Plugins. Ein Packagist-Schritt
+ist noch nicht enthalten (mögliche Erweiterung, siehe Packagist-Job im MuckiSafeAgentPlugin).
 
 ### Tests
 Siehe englischer Teil. `phpunit.xml` erzwingt ein Test-`APP_SECRET` mit 64 Zeichen (der HS256-JWT-Signer braucht
