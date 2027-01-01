@@ -108,6 +108,28 @@
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
         </service>
 
+        <!-- Code mails go straight to the core transports ("mailer.transports", same id in 6.6 and 6.7), never via the
+             async message bus. Lazy (service closure): a broken mail configuration fails only the send, not the login
+             services. Public (id = interface); in APP_ENV=test services_test.xml binds a recording fake instead. -->
+        <service id="MuckiAdmin2FA\Email\CodeTransport" class="MuckiAdmin2FA\Email\MailTransport" public="true">
+            <argument type="service_closure" id="mailer.transports"/>
+        </service>
+
+        <!-- Public so tests can fetch a fresh instance after replacing the transport. -->
+        <service id="MuckiAdmin2FA\Email\CodeMailer" public="true">
+            <argument type="service" id="MuckiAdmin2FA\Email\CodeTransport"/>
+            <argument type="service" id="MuckiAdmin2FA\Enrolment\DbalEnrolmentMailSource"/>
+            <argument type="service" id="Shopware\Core\Framework\Adapter\Twig\StringTemplateRenderer"/>
+            <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+        </service>
+
+        <!-- Priority 100, before the core FailedMessageSubscriber (0): keeps failed code mails out of log_entry. -->
+        <service id="MuckiAdmin2FA\Email\CodeMailFailureSubscriber">
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
         <service id="MuckiAdmin2FA\OAuth\LoginGate">
             <argument type="service" id="MuckiAdmin2FA\Policy\RequirementEvaluator"/>
             <argument type="service" id="MuckiAdmin2FA\Device\TrustedDeviceService"/>

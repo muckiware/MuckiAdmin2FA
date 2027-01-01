@@ -29,6 +29,12 @@ $testProjectDir = getProjectDir();
 (new Dotenv())->usePutenv()->load($testProjectDir . '/.env');
 
 echo '$testProjectDir: '.$testProjectDir."\n";
+
+// Before the kernel boots: services_test.xml binds a class from tests/Support. Composer caches a failed lookup for
+// the whole process, so registering the namespace only after bootstrap() breaks a freshly compiled test container.
+$composerLoader = require $testProjectDir . '/vendor/autoload.php';
+$composerLoader->addPsr4('MuckiAdmin2FA\\tests\\', __DIR__);
+
 $loader = (new TestBootstrapper())
     ->addCallingPlugin()
     ->addActivePlugins('MuckiAdmin2FA')

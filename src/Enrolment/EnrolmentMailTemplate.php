@@ -12,7 +12,8 @@
 namespace MuckiAdmin2FA\Enrolment;
 
 /**
- * One translation of the mail template mucki_admin_2fa.method_enrolled (Twig sources, rendered by the core).
+ * One translation of a mail template of this plugin (Twig sources): mucki_admin_2fa.method_enrolled (rendered by the
+ * core MailService) or mucki_admin_2fa.email_code (rendered by CodeMailer).
  */
 final readonly class EnrolmentMailTemplate
 {

@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<!--
+    Loaded by Shopware only in APP_ENV=test (Bundle::registerContainerFile, 6.6 and 6.7), after services.xml.
+    Integration tests never deliver a code mail: the transport is a recording fake from tests/Support (get it with
+    CodeTransportTestBehaviour::recordingCodeTransport()). Export-ignored, so it is never part of the release ZIP.
+-->
+<container xmlns="http://symfony.com/schema/dic/services" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://symfony.com/schema/dic/services http://symfony.com/schema/dic/services/services-1.0.xsd">
+    <services>
+        <service id="MuckiAdmin2FA\Email\CodeTransport" class="MuckiAdmin2FA\tests\Support\RecordingCodeTransport" public="true"/>
+    </services>
+</container>

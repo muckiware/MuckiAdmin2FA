@@ -34,6 +34,11 @@ enum AuditEvent: string
     case EnrolmentMailSent = 'enrolment_mail_sent';
     case EnrolmentMailSkipped = 'enrolment_mail_skipped';
     case EnrolmentMailFailed = 'enrolment_mail_failed';
+    case EmailCodeSent = 'email_code_sent';
+    case EmailCodeThrottled = 'email_code_throttled';
+    case EmailDeliveryDisabled = 'email_delivery_disabled';
+    case EmailCodeFailed = 'email_code_failed';
+    case EmailMethodInvalidated = 'email_method_invalidated';
 
     /**
      * PSR-3 level method name.
@@ -48,17 +53,22 @@ enum AuditEvent: string
             self::DeviceRevoked,
             self::MethodEnrolled,
             self::EnrolmentMailSent,
-            self::EnrolmentMailSkipped => 'info',
+            self::EnrolmentMailSkipped,
+            self::EmailCodeSent,
+            self::EmailMethodInvalidated => 'info',
             self::FactorFailed,
             self::ChallengeExhausted,
             self::UserLockedOut,
             self::RecoveryCodeUsed,
             self::RecoveryCodesRegenerated,
             self::Reset,
-            self::ExemptChanged => 'warning',
+            self::ExemptChanged,
+            self::EmailCodeThrottled,
+            self::EmailDeliveryDisabled => 'warning',
             self::SecretUndecryptable,
             self::TechnicalError,
-            self::EnrolmentMailFailed => 'error',
+            self::EnrolmentMailFailed,
+            self::EmailCodeFailed => 'error',
         };
     }
 }

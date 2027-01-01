@@ -4,6 +4,7 @@
 # .github/workflows/release.yml; tests/Artifacts/release-archive-test.sh checks the result.
 /.github            export-ignore
 /tests              export-ignore
+/src/Resources/config/services_test.xml export-ignore
 /docs               export-ignore
 /bin                export-ignore
 /phpunit.xml        export-ignore

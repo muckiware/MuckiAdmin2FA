@@ -59,13 +59,15 @@ final class AuditLoggerTest extends TestCase
         $info = ['MethodAdded' => 'method_added', 'MethodRemoved' => 'method_removed',
             'FactorSucceeded' => 'factor_succeeded', 'DeviceRemembered' => 'device_remembered',
             'DeviceRevoked' => 'device_revoked', 'MethodEnrolled' => 'method_enrolled',
-            'EnrolmentMailSent' => 'enrolment_mail_sent', 'EnrolmentMailSkipped' => 'enrolment_mail_skipped'];
+            'EnrolmentMailSent' => 'enrolment_mail_sent', 'EnrolmentMailSkipped' => 'enrolment_mail_skipped',
+            'EmailCodeSent' => 'email_code_sent', 'EmailMethodInvalidated' => 'email_method_invalidated'];
         $warning = ['FactorFailed' => 'factor_failed', 'ChallengeExhausted' => 'challenge_exhausted',
             'UserLockedOut' => 'user_locked_out', 'RecoveryCodeUsed' => 'recovery_code_used',
             'RecoveryCodesRegenerated' => 'recovery_codes_regenerated', 'Reset' => 'reset',
-            'ExemptChanged' => 'exempt_changed'];
+            'ExemptChanged' => 'exempt_changed', 'EmailCodeThrottled' => 'email_code_throttled',
+            'EmailDeliveryDisabled' => 'email_delivery_disabled'];
         $error = ['SecretUndecryptable' => 'secret_undecryptable', 'TechnicalError' => 'technical_error',
-            'EnrolmentMailFailed' => 'enrolment_mail_failed'];
+            'EnrolmentMailFailed' => 'enrolment_mail_failed', 'EmailCodeFailed' => 'email_code_failed'];
 
         foreach (['info' => $info, 'warning' => $warning, 'error' => $error] as $level => $cases) {
             foreach ($cases as $name => $value) {
@@ -90,8 +92,8 @@ final class AuditLoggerTest extends TestCase
 
     public function testAllCasesAreCovered(): void
     {
-        $this->assertCount(18, AuditEvent::cases());
-        $this->assertCount(18, iterator_to_array(self::levelProvider()));
+        $this->assertCount(23, AuditEvent::cases());
+        $this->assertCount(23, iterator_to_array(self::levelProvider()));
     }
 
     public function testLoggerExceptionIsSwallowed(): void
