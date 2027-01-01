@@ -13,6 +13,7 @@ namespace MuckiAdmin2FA\tests\Integration\Support;
 
 use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
+use MuckiAdmin2FA\Email\EmailAddress;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodRepository;
 use MuckiAdmin2FA\Service\Clock;
@@ -31,10 +32,18 @@ trait TokenEndpointTestBehaviour
     private const PASSWORD = 'Test-Password-123!';
     private const TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
     private const CONFIG_PREFIX = 'MuckiAdmin2FA.config.';
-    private const CONFIG_KEYS = ['policy', 'gracePeriodDays', 'rememberDeviceDays', 'enabledMethods'];
+    private const CONFIG_KEYS = ['policy', 'gracePeriodDays', 'rememberDeviceDays', 'enabledMethods', 'allowEmailOnly'];
+    /** Core settings the code mail depends on; set by enableCodeMails(), restored in tearDownTokenEndpoint(). */
+    private const MAIL_CONFIG = [
+        'core.basicInformation.email' => 'shop-owner@example.test',
+        'core.mailerSettings.disableDelivery' => false,
+        'core.staging' => false,
+    ];
 
     /** @var array<string, mixed> */
     private array $originalConfig = [];
+    /** @var array<string, mixed> */
+    private array $originalMailConfig = [];
     private string $username;
     private string $userId;
 
@@ -55,6 +64,46 @@ trait TokenEndpointTestBehaviour
         foreach ($this->originalConfig as $key => $value) {
             $config->set(self::CONFIG_PREFIX . $key, $value);
         }
+        foreach ($this->originalMailConfig as $key => $value) {
+            $config->set($key, $value);
+        }
+    }
+
+    /**
+     * Lets CodeMailer hand code mails to the (recording) transport: sender set, delivery not disabled.
+     */
+    private function enableCodeMails(): void
+    {
+        $config = $this->getContainer()->get(SystemConfigService::class);
+        foreach (self::MAIL_CONFIG as $key => $value) {
+            $this->originalMailConfig[$key] ??= $config->get($key);
+            $config->set($key, $value);
+        }
+    }
+
+    private function userEmail(): string
+    {
+        return $this->userId . '@example.test';
+    }
+
+    /**
+     * Confirmed e-mail method bound to the user's current address (or $address), stored like the real setup.
+     */
+    private function addConfirmedEmail(?string $address = null, bool $confirmed = true): string
+    {
+        $id = Uuid::randomHex();
+        $secret = $this->encryptor()->encrypt(EmailAddress::fingerprint($address ?? $this->userEmail(), $this->appSecret()));
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->methodRepository()->insert(
+            new MethodRecord($id, $this->userId, 'email', null, $secret, $confirmed ? $now : null, null, null, $now)
+        );
+
+        return $id;
+    }
+
+    private function appSecret(): string
+    {
+        return (string) ($_SERVER['APP_SECRET'] ?? $_ENV['APP_SECRET'] ?? getenv('APP_SECRET'));
     }
 
     /**
@@ -152,7 +201,7 @@ trait TokenEndpointTestBehaviour
             return $container->get(SecretEncryptor::class);
         }
 
-        return new SecretEncryptor((string) ($_SERVER['APP_SECRET'] ?? $_ENV['APP_SECRET'] ?? getenv('APP_SECRET')));
+        return new SecretEncryptor($this->appSecret());
     }
 
     private function countChallenges(): int
@@ -175,7 +224,7 @@ trait TokenEndpointTestBehaviour
             'password' => self::PASSWORD,
             'firstName' => 'Test',
             'lastName' => 'User',
-            'email' => $id . '@example.test',
+            'email' => $id . '@example.test', // userEmail()
             'localeId' => $localeId,
             'admin' => true,
         ]], Context::createDefaultContext());

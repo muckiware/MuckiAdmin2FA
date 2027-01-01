@@ -19,6 +19,9 @@ use MuckiAdmin2FA\Persistence\ChallengeStorage;
  */
 final class InMemoryChallengeStorage implements ChallengeStorage
 {
+    /** Simulates a storage error while the e-mail code is stored (thrown by storeEmailCode()). */
+    public ?\Throwable $storeEmailCodeFailure = null;
+
     /** @var array<string, ChallengeRecord> keyed by id */
     public array $rows = [];
 
@@ -94,6 +97,9 @@ final class InMemoryChallengeStorage implements ChallengeStorage
 
     public function storeEmailCode(string $id, string $hash, \DateTimeImmutable $expiresAt): void
     {
+        if ($this->storeEmailCodeFailure !== null) {
+            throw $this->storeEmailCodeFailure;
+        }
         if (isset($this->rows[$id])) {
             $this->change($id, ['emailCodeHash' => $hash, 'emailCodeExpiresAt' => $expiresAt]);
         }

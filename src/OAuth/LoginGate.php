@@ -11,12 +11,17 @@
  */
 namespace MuckiAdmin2FA\OAuth;
 
+use MuckiAdmin2FA\Audit\AuditEvent;
+use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Challenge\ChallengeService;
+use MuckiAdmin2FA\Challenge\IssuedChallenge;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Email\EmailCodeService;
+use MuckiAdmin2FA\Email\SendOutcome;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Persistence\MethodRecord;
-use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Policy\Requirement;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
@@ -35,8 +40,10 @@ final readonly class LoginGate
         private TrustedDeviceService $devices,
         private ChallengeService $challenges,
         private Settings $settings,
-        private MethodStorage $methods,
+        private UsableMethods $usableMethods,
         private UserStateStorage $states,
+        private EmailCodeService $emailCodes,
+        private AuditLogger $audit,
     ) {
     }
 
@@ -64,21 +71,51 @@ final readonly class LoginGate
     }
 
     /**
+     * Method types a forced setup offers: enabled and implemented ones, e-mail only with allowEmailOnly (the user has
+     * no other method yet). Never empty: without anything offerable TOTP is offered.
+     *
+     * @return list<string>
+     */
+    public function offeredSetupMethods(): array
+    {
+        $emailAllowed = $this->settings->isEmailOnlyAllowed();
+        $offered = [];
+        foreach ($this->settings->getEnabledMethods() as $method) {
+            if (!in_array($method->value, Defaults::IMPLEMENTED_METHODS, true)) {
+                continue;
+            }
+            if ($method === MethodType::Email && !$emailAllowed) {
+                continue;
+            }
+            $offered[] = $method->value;
+        }
+
+        return $offered === [] ? [MethodType::Totp->value] : $offered;
+    }
+
+    /**
+     * The code is mailed right away when e-mail is the user's only usable method.
+     *
      * @param list<string> $scopes
      */
     private function loginChallenge(string $userId, string $clientId, array $scopes): LoginDecision
     {
         $types = array_values(array_unique(array_map(
             static fn (MethodRecord $m): string => $m->type,
-            $this->methods->listConfirmed($userId)
+            $this->usableMethods->list($userId)
         )));
         $preferred = $this->states->get($userId)->preferredMethod;
-
-        return LoginDecision::loginChallenge(
-            $this->challenges->issue($userId, $clientId, $scopes, Defaults::PURPOSE_LOGIN),
+        $issued = $this->challenges->issue($userId, $clientId, $scopes, Defaults::PURPOSE_LOGIN);
+        $decision = LoginDecision::loginChallenge(
+            $issued,
             $types,
             in_array($preferred, $types, true) ? $preferred : null,
             $this->settings->getRememberDeviceDays(),
+        );
+
+        return $decision->withEmail(
+            $this->emailHint($userId, $types),
+            $types === [MethodType::Email->value] ? $this->autoSend($issued, $userId, $clientId) : null,
         );
     }
 
@@ -87,16 +124,38 @@ final readonly class LoginGate
      */
     private function setupChallenge(string $userId, string $clientId, array $scopes): LoginDecision
     {
-        $offered = array_values(array_filter(
-            array_map(static fn (MethodType $m): string => $m->value, $this->settings->getEnabledMethods()),
-            static fn (string $type): bool => in_array($type, Defaults::IMPLEMENTED_METHODS, true)
-        ));
-
-        return LoginDecision::setupChallenge(
+        $offered = $this->offeredSetupMethods();
+        $decision = LoginDecision::setupChallenge(
             $this->challenges->issue($userId, $clientId, $scopes, Defaults::PURPOSE_SETUP),
-            // Never leave a user who must set up 2FA without anything to set up.
-            $offered === [] ? Defaults::IMPLEMENTED_METHODS : $offered,
+            $offered,
             $this->settings->getRememberDeviceDays(),
         );
+
+        return $decision->withEmail($this->emailHint($userId, $offered), null);
+    }
+
+    /**
+     * @param list<string> $types
+     */
+    private function emailHint(string $userId, array $types): ?string
+    {
+        return in_array(MethodType::Email->value, $types, true) ? $this->emailCodes->hint($userId) : null;
+    }
+
+    /**
+     * EmailCodeService expects a resolved challenge: resolve the one just issued. A correct password never turns into
+     * a 500 because of the e-mail side: any error is logged (user id + exception class only) and reported as a failed
+     * send, so the user still gets the challenge (recovery code, resend).
+     */
+    private function autoSend(IssuedChallenge $issued, string $userId, string $clientId): SendOutcome
+    {
+        try {
+            return $this->emailCodes->send($this->challenges->resolve($issued->token, $clientId));
+        } catch (\Throwable $e) {
+            $this->audit->log(AuditEvent::EmailCodeFailed, ['user' => $userId, 'reason' => $e::class]);
+
+            // The per-user gap is kept after a failed send; 0 would mean "start a new login".
+            return new SendOutcome(SendOutcome::FAILED, Defaults::EMAIL_RESEND_SECONDS, null);
+        }
     }
 }

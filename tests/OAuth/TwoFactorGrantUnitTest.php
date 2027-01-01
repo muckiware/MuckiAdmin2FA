@@ -31,6 +31,7 @@ use MuckiAdmin2FA\OAuth\TwoFactorCompletion;
 use MuckiAdmin2FA\OAuth\TwoFactorGrant;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Settings;
+use MuckiAdmin2FA\tests\Support\EmailCodeFixture;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
@@ -42,6 +43,7 @@ use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use MuckiAdmin2FA\Totp\TotpService;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\System\SystemConfig\SystemConfigService;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -83,6 +85,28 @@ final class TwoFactorGrantUnitTest extends TestCase
             static::fail('expected OAuthServerException');
         } catch (OAuthServerException $e) {
             static::assertSame('server_error', $e->getErrorType());
+        }
+
+        static::assertSame(10, $this->recovery->remaining(self::USER), 'the recovery code must stay unused');
+        $row = array_values($this->challengeStorage->rows)[0];
+        static::assertSame(0, $row->attempts, 'no attempt reserved');
+        static::assertNull($row->consumedAt);
+    }
+
+    public function testProfileChallengeIsRejectedBeforeAnyFactorCheck(): void
+    {
+        $token = $this->challenges->issue(self::USER, 'administration', ['write'], 'profile')->token;
+        $codes = $this->recovery->regenerate(self::USER);
+
+        try {
+            $this->grant(static fn (array $scopes): array => $scopes)->respondToAccessTokenRequest(
+                $this->request($token, $codes[0]),
+                $this->createMock(ResponseTypeInterface::class),
+                new \DateInterval('PT10M')
+            );
+            static::fail('expected OAuthServerException');
+        } catch (OAuthServerException $e) {
+            static::assertSame('invalid_grant', $e->getErrorType());
         }
 
         static::assertSame(10, $this->recovery->remaining(self::USER), 'the recovery code must stay unused');
@@ -160,15 +184,21 @@ final class TwoFactorGrantUnitTest extends TestCase
 
     private function verifier(): FactorVerifier
     {
+        $methods = new InMemoryMethodStorage();
+        $email = new EmailCodeFixture($this->challengeStorage, $this->states, $this->clock, $this->audit);
+
         return new FactorVerifier(
             $this->challenges,
-            new InMemoryMethodStorage(),
+            $methods,
             new SecretEncryptor('unit-test-app-secret'),
             new TotpService(),
             $this->recovery,
             $this->lockout,
             $this->audit,
             $this->clock,
+            $email->usableMethods($methods),
+            $email->service($this->createMock(SystemConfigService::class)),
+            $email->directory,
         );
     }
 

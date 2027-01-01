@@ -56,8 +56,21 @@
                     <name>Authenticator app (TOTP)</name>
                     <name lang="de-DE">Authenticator-App (TOTP)</name>
                 </option>
+                <option>
+                    <id>email</id>
+                    <name>Code by e-mail</name>
+                    <name lang="de-DE">Code per E-Mail</name>
+                </option>
             </options>
-            <defaultValue>["totp"]</defaultValue>
+            <defaultValue>["totp","email"]</defaultValue>
+        </input-field>
+        <input-field type="bool">
+            <name>allowEmailOnly</name>
+            <label>Allow e-mail as the only method</label>
+            <label lang="de-DE">E-Mail als einzige Methode erlauben</label>
+            <helpText>Off: the e-mail code can only be added by users who already have another method (authenticator app), and a forced setup at login does not offer it. On: e-mail may be the first and only method. Weakness: the mailbox is also the password-reset channel, so whoever controls it holds both factors. Switching this off never locks anyone out: existing e-mail methods stay valid, and removing the other methods so that only e-mail remains is still allowed. If only "Code by e-mail" is enabled and this is off, a forced setup offers the authenticator app.</helpText>
+            <helpText lang="de-DE">Aus: Den Code per E-Mail können nur Benutzer hinzufügen, die schon eine andere Methode (Authenticator-App) haben, und die Pflicht-Einrichtung bei der Anmeldung bietet ihn nicht an. An: E-Mail darf die erste und einzige Methode sein. Schwäche: Das Postfach ist auch der Kanal für das Zurücksetzen des Passworts, wer es kontrolliert, hat beide Faktoren. Das Ausschalten sperrt niemanden aus: Bestehende E-Mail-Methoden bleiben gültig, und das Entfernen der anderen Methoden, sodass nur E-Mail bleibt, ist weiter möglich. Ist nur „Code per E-Mail“ aktiviert und diese Option aus, bietet die Pflicht-Einrichtung die Authenticator-App an.</helpText>
+            <defaultValue>false</defaultValue>
         </input-field>
         <input-field type="bool">
             <name>notifyOnEnrolment</name>

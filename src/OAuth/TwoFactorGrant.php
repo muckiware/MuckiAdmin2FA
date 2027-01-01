@@ -32,7 +32,8 @@ use Psr\Http\Message\ServerRequestInterface;
 
 /**
  * Second login step (grant_type=mucki_2fa): exchanges challenge + second factor for access and refresh token.
- * Request parameters: client_id, challenge, method (totp|recovery), code, remember_device (1|0).
+ * Request parameters: client_id, challenge, method (totp|email|recovery), code, remember_device (1|0).
+ * Only login and setup challenges are accepted; a profile challenge (e-mail setup in the profile) never yields tokens.
  *
  * The core repositories only know the "password" grant for the administration client: client validation and
  * scope finalisation run with "password", so that the token carries the same scopes (write, user-verified)
@@ -44,6 +45,7 @@ use Psr\Http\Message\ServerRequestInterface;
 final class TwoFactorGrant extends AbstractGrant
 {
     private const CORE_GRANT = 'password';
+    private const TOKEN_PURPOSES = [Defaults::PURPOSE_LOGIN, Defaults::PURPOSE_SETUP];
 
     public function __construct(
         RefreshTokenRepositoryInterface $refreshTokenRepository,
@@ -102,13 +104,21 @@ final class TwoFactorGrant extends AbstractGrant
         return $this->getClientEntityOrFail($clientId, $request);
     }
 
+    /**
+     * Rejects other purposes before any factor check, so no attempt is reserved and no code is used.
+     */
     private function resolveChallenge(ServerRequestInterface $request, string $clientId): Challenge
     {
         try {
-            return $this->challenges->resolve($this->requiredParameter('challenge', $request), $clientId);
+            $challenge = $this->challenges->resolve($this->requiredParameter('challenge', $request), $clientId);
         } catch (ChallengeException $e) {
             throw OAuthServerException::invalidGrant($e->reason);
         }
+        if (!in_array($challenge->purpose, self::TOKEN_PURPOSES, true)) {
+            throw OAuthServerException::invalidGrant();
+        }
+
+        return $challenge;
     }
 
     /**

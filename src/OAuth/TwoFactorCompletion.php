@@ -55,7 +55,7 @@ final readonly class TwoFactorCompletion
         $this->challenges->consume($c);
         $this->lockout->reset($c->userId);
         // Only a real factor becomes preferred; a recovery code is an emergency exit.
-        if ($method === MethodType::Totp->value) {
+        if (in_array($method, [MethodType::Totp->value, MethodType::Email->value], true)) {
             $this->states->setPreferredMethod($c->userId, $method);
         }
         if ($c->purpose === Defaults::PURPOSE_SETUP) {

@@ -68,6 +68,15 @@ class Settings
     }
 
     /**
+     * E-mail as first/only method (also in the forced setup at login); default off. Switching it off keeps existing
+     * e-mail methods valid.
+     */
+    public function isEmailOnlyAllowed(): bool
+    {
+        return (bool) $this->systemConfigService->get(self::CONFIG_PREFIX . 'allowEmailOnly');
+    }
+
+    /**
      * Mail to the user when a method gets confirmed; default on. The audit columns are written in any case.
      */
     public function isEnrolmentNotificationEnabled(): bool

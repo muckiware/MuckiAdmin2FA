@@ -77,6 +77,15 @@ final class TwoFactorCompletionTest extends TestCase
         $this->challenges->consume($challenge);
     }
 
+    public function testEmailLoginBecomesPreferred(): void
+    {
+        $this->states->save(new UserState(self::USER, null, 'totp', false, null, null, 0, null, null));
+
+        $this->completion()->complete($this->challenge('login'), 'email', false);
+
+        static::assertSame('email', $this->states->get(self::USER)->preferredMethod);
+    }
+
     public function testRecoveryNeverBecomesPreferred(): void
     {
         $this->states->save(new UserState(self::USER, null, 'totp', false, null, null, 0, null, null));

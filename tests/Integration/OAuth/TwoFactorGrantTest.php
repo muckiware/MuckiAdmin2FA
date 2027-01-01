@@ -12,6 +12,9 @@
 namespace MuckiAdmin2FA\tests\Integration\OAuth;
 
 use Doctrine\DBAL\Connection;
+use MuckiAdmin2FA\Audit\AuditLogger;
+use MuckiAdmin2FA\Challenge\ChallengeService;
+use MuckiAdmin2FA\Persistence\ChallengeRepository;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\RecoveryCodeRepository;
@@ -19,9 +22,12 @@ use MuckiAdmin2FA\Persistence\Time;
 use MuckiAdmin2FA\Persistence\UserStateRepository;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Clock;
+use MuckiAdmin2FA\tests\Integration\Support\CodeTransportTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\TokenEndpointTestBehaviour;
+use MuckiAdmin2FA\tests\Support\RecordingCodeTransport;
 use OTPHP\TOTP;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 use Shopware\Core\Framework\Test\TestCaseBase\AdminFunctionalTestBehaviour;
 use Shopware\Core\Framework\Uuid\Uuid;
 
@@ -31,15 +37,21 @@ use Shopware\Core\Framework\Uuid\Uuid;
 final class TwoFactorGrantTest extends TestCase
 {
     use AdminFunctionalTestBehaviour;
+    use CodeTransportTestBehaviour;
     use TokenEndpointTestBehaviour;
+
+    private RecordingCodeTransport $transport;
 
     protected function setUp(): void
     {
         $this->setUpTokenEndpoint();
+        $this->transport = $this->recordingCodeTransport();
     }
 
     protected function tearDown(): void
     {
+        $this->transport->failure = null;
+        $this->transport->sent = [];
         $this->tearDownTokenEndpoint();
     }
 
@@ -233,6 +245,99 @@ final class TwoFactorGrantTest extends TestCase
         static::assertLessThanOrEqual(600, $data['retry_after']);
         static::assertSame((string) $data['retry_after'], $response->headers->get('Retry-After'));
         static::assertArrayNotHasKey('access_token', $data);
+    }
+
+    public function testEmailLoginWithCodeFromTheMailIssuesTokensWithWriteScope(): void
+    {
+        $this->enableCodeMails();
+        $this->addConfirmedEmail();
+        $challenge = $this->challenge();
+
+        [$status, $data] = $this->secondFactor($challenge, 'email', $this->mailedCode());
+
+        static::assertSame(200, $status, (string) json_encode($data));
+        static::assertIsString($data['access_token'] ?? null);
+        static::assertIsString($data['refresh_token'] ?? null);
+        static::assertContains('write', $this->tokenScopes($data['access_token']));
+        static::assertSame(204, $this->apiRequest($data['access_token'], 'POST', '/api/tax', [
+            'id' => Uuid::randomHex(),
+            'name' => 'Mucki 2FA e-mail write test',
+            'taxRate' => 7.5,
+        ]));
+        static::assertSame('email', $this->userStates()->get($this->userId)->preferredMethod);
+    }
+
+    public function testEmailCodeCannotBeReused(): void
+    {
+        $this->enableCodeMails();
+        $this->addConfirmedEmail();
+        $challenge = $this->challenge();
+        $code = $this->mailedCode();
+        [$status] = $this->secondFactor($challenge, 'email', $code);
+        static::assertSame(200, $status);
+
+        [$status, $data] = $this->secondFactor($challenge, 'email', $code);
+
+        self::assertInvalidGrant($status, $data);
+    }
+
+    public function testWrongEmailCodeIsInvalidGrantAndCounts(): void
+    {
+        $this->enableCodeMails();
+        $this->addConfirmedEmail();
+        $challenge = $this->challenge();
+        $code = $this->mailedCode();
+
+        [$status, $data] = $this->secondFactor($challenge, 'email', $code === '000000' ? '111111' : '000000');
+
+        self::assertInvalidGrant($status, $data);
+        static::assertSame(1, $this->challengeAttempts());
+        static::assertSame(1, $this->userStates()->get($this->userId)->failedAttempts);
+        [$status, $data] = $this->secondFactor($challenge, 'email', $code);
+        static::assertSame(200, $status, (string) json_encode($data));
+    }
+
+    public function testRecoveryCodeStillWorksWhenTheAutomaticCodeMailFailed(): void
+    {
+        $this->enableCodeMails();
+        $this->addConfirmedEmail();
+        $codes = $this->recoveryCodes();
+        $this->transport->failure = new \RuntimeException('SMTP down');
+        [$status, $data] = $this->passwordLogin(self::PASSWORD);
+        static::assertSame(401, $status, (string) json_encode($data));
+        static::assertFalse($data['email_sent'] ?? null);
+        static::assertSame('send_failed', $data['email_error'] ?? null);
+        static::assertIsString($data['challenge'] ?? null);
+
+        [$status, $tokens] = $this->secondFactor($data['challenge'], 'recovery', $codes[0]);
+
+        static::assertSame(200, $status, (string) json_encode($tokens));
+        static::assertIsString($tokens['access_token'] ?? null);
+        static::assertContains('write', $this->tokenScopes($tokens['access_token']));
+        static::assertSame(9, $this->recoveryService()->remaining($this->userId));
+    }
+
+    public function testProfileChallengeIsInvalidGrantWithoutReservingAnAttempt(): void
+    {
+        $this->addConfirmedTotp();
+        $connection = $this->getContainer()->get(Connection::class);
+        $service = new ChallengeService(new ChallengeRepository($connection, new Clock()), new Clock(), new AuditLogger(new NullLogger()));
+        $token = $service->issue($this->userId, 'administration', ['write'], 'profile')->token;
+
+        [$status, $data] = $this->secondFactor($token, 'totp', $this->currentTotp());
+
+        self::assertInvalidGrant($status, $data);
+        static::assertSame(0, $this->challengeAttempts());
+        static::assertSame(0, $this->userStates()->get($this->userId)->failedAttempts);
+    }
+
+    private function mailedCode(): string
+    {
+        static::assertNotSame([], $this->transport->sent, 'a code mail must have been recorded');
+        $mail = $this->transport->sent[array_key_last($this->transport->sent)];
+        static::assertSame(1, preg_match('/^\s{4}(\d{6})$/m', (string) $mail->getTextBody(), $m));
+
+        return $m[1];
     }
 
     private function challenge(): string
