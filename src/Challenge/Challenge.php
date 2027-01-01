@@ -26,6 +26,7 @@ final readonly class Challenge
         public array $scopes,
         public string $purpose,
         public ?string $pendingMethodId,
+        public \DateTimeImmutable $expiresAt,
     ) {
     }
 }

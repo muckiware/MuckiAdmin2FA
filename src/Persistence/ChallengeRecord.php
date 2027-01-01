@@ -31,6 +31,10 @@ final readonly class ChallengeRecord
         public \DateTimeImmutable $expiresAt,
         public ?\DateTimeImmutable $consumedAt,
         public \DateTimeImmutable $createdAt,
+        public ?string $emailCodeHash = null,
+        public ?\DateTimeImmutable $emailCodeExpiresAt = null,
+        public int $emailSendCount = 0,
+        public ?\DateTimeImmutable $emailLastSentAt = null,
     ) {
     }
 }

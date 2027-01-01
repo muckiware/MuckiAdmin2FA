@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables;
 use MuckiAdmin2FA\Migration\Migration1798801200EnrolmentAudit;
 use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
+use MuckiAdmin2FA\Migration\Migration1798887600EmailCode;
 use MuckiAdmin2FA\MuckiAdmin2FA;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
@@ -42,6 +43,7 @@ final class UninstallTest extends TestCase
         (new Migration1798714800CreateTables())->update($this->connection);
         (new Migration1798801200EnrolmentAudit())->update($this->connection);
         (new Migration1798801260EnrolmentMailTemplate())->update($this->connection);
+        (new Migration1798887600EmailCode())->update($this->connection);
     }
 
     public function testUninstallDropsTables(): void
@@ -62,6 +64,24 @@ final class UninstallTest extends TestCase
             static::assertTrue($this->tableExists($table), $table);
         }
         static::assertSame(1, $this->mailTemplateTypeCount());
+    }
+
+    public function testEmailCodeMigrationIsIdempotentAndAddsColumns(): void
+    {
+        $migration = new Migration1798887600EmailCode();
+
+        $migration->update($this->connection);
+        $migration->update($this->connection);
+
+        foreach (Migration1798887600EmailCode::COLUMNS as $table => $columns) {
+            foreach (array_keys($columns) as $column) {
+                static::assertNotFalse($this->connection->fetchOne(
+                    'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c',
+                    ['t' => $table, 'c' => $column]
+                ), $table . '.' . $column);
+            }
+        }
+        static::assertSame(1798887600, $migration->getCreationTimestamp());
     }
 
     private function uninstall(bool $keepUserData): void

@@ -24,6 +24,11 @@ final class Defaults
     public const TOTP_PERIOD = 30;
     public const TOTP_DIGITS = 6;
     public const TOTP_WINDOW = 1;
+    public const EMAIL_CODE_TTL_SECONDS = 600;
+    public const EMAIL_CODE_DIGITS = 6;
+    public const EMAIL_RESEND_SECONDS = 60;
+    public const EMAIL_MAX_SENDS_PER_CHALLENGE = 5;
+    public const EMAIL_MAX_SENDS_PER_HOUR = 10;
     public const TOTP_ISSUER = 'Shopware Administration';
     /** Unconfirmed setups older than this many days are removed when a new setup starts. */
     public const PENDING_METHOD_MAX_AGE_DAYS = 1;
@@ -32,6 +37,8 @@ final class Defaults
 
     public const OAUTH_ERROR = 'mucki_2fa_required';
     public const OAUTH_ERROR_LOCKED = 'mucki_2fa_locked';
+    public const OAUTH_ERROR_EMAIL_THROTTLED = 'mucki_2fa_email_throttled';
+    public const OAUTH_ERROR_EMAIL_FAILED = 'mucki_2fa_email_failed';
     /** Every OAuth error of this plugin starts with this prefix (rendered by TwoFactorErrorSubscriber). */
     public const OAUTH_ERROR_PREFIX = 'mucki_2fa_';
     public const RESPONSE_DEVICE = 'mucki_2fa_device';
@@ -43,6 +50,7 @@ final class Defaults
 
     public const PURPOSE_LOGIN = 'login';
     public const PURPOSE_SETUP = 'setup';
+    public const PURPOSE_PROFILE = 'profile';
     public const GRANT_TYPE = 'mucki_2fa';
 
     public const TABLE_PREFIX = 'mucki_admin_2fa_';

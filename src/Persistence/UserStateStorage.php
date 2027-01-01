@@ -48,4 +48,18 @@ interface UserStateStorage
      * @return \DateTimeImmutable the stored grace start
      */
     public function startGraceIfMissing(string $userId, \DateTimeImmutable $now): \DateTimeImmutable;
+
+    /**
+     * Reserves one code mail for the user across all challenges: creates the row if missing, then one conditional
+     * UPDATE (gap respected, 3600 s window restarted with count 1 if expired, otherwise count < $maxPerHour).
+     *
+     * @return bool true if reserved
+     */
+    public function reserveEmailSend(string $userId, \DateTimeImmutable $now, int $minGapSeconds, int $maxPerHour): bool;
+
+    /**
+     * Gives back one send of the hourly counter (failed send): decrements email_window_count (floor 0) and keeps
+     * email_last_sent_at and email_window_started_at, so the failed send still counts for the gap.
+     */
+    public function releaseEmailSend(string $userId): void;
 }

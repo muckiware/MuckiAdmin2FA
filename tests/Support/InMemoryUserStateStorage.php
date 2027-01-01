@@ -82,6 +82,34 @@ final class InMemoryUserStateStorage implements UserStateStorage
         return $now;
     }
 
+    public function reserveEmailSend(string $userId, \DateTimeImmutable $now, int $minGapSeconds, int $maxPerHour): bool
+    {
+        $s = $this->get($userId);
+        $gapOk = $s->emailLastSentAt === null || $s->emailLastSentAt <= $now->modify('-' . $minGapSeconds . ' seconds');
+        $expired = $s->emailWindowStartedAt === null || $s->emailWindowStartedAt <= $now->modify('-3600 seconds');
+        if (!$gapOk || (!$expired && $s->emailWindowCount >= $maxPerHour)) {
+            $this->states[$userId] = $s;
+
+            return false;
+        }
+        $this->states[$userId] = $this->with($s, [
+            'emailLastSentAt' => $now,
+            'emailWindowCount' => $expired ? 1 : $s->emailWindowCount + 1,
+            'emailWindowStartedAt' => $expired ? $now : $s->emailWindowStartedAt,
+        ]);
+
+        return true;
+    }
+
+    public function releaseEmailSend(string $userId): void
+    {
+        if (!isset($this->states[$userId])) {
+            return;
+        }
+        $s = $this->states[$userId];
+        $this->states[$userId] = $this->with($s, ['emailWindowCount' => max(0, $s->emailWindowCount - 1)]);
+    }
+
     /**
      * @param array<string, mixed> $changes
      */
@@ -99,6 +127,9 @@ final class InMemoryUserStateStorage implements UserStateStorage
             $v['failedAttempts'],
             $v['failedWindowStartedAt'],
             $v['lockedUntil'],
+            $v['emailLastSentAt'],
+            $v['emailWindowStartedAt'],
+            $v['emailWindowCount'],
         );
     }
 }
