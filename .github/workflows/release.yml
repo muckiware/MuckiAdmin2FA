@@ -1,0 +1,410 @@
+# Release of MuckiAdmin2FA: builds BOTH admin artefacts and attaches MuckiAdmin2FA-vX.Y.Z.zip (+ .sha256)
+# to the GitHub release of the tag.
+#
+#   push tag vX.Y.Z      -> release (tag must equal "v" + composer.json version)
+#   workflow_dispatch    -> re-run the release of an existing tag (input "tag"); only once this file is on main
+#   pull_request (main)  -> DRY RUN when this workflow or its helpers change: build + verify the ZIP and upload it
+#                           as a workflow artifact only; never creates or changes a GitHub release
+#
+# Admin artefacts (see CLAUDE.md "Admin-Bundle-Strategie"): one source, two builds into
+# src/Resources/public/administration/ (gitignored):
+#   vite    (Shopware 6.7, also runs in muckiware/master): .vite/entrypoints.json, .vite/manifest.json, assets/*
+#   webpack (Shopware 6.6):                                js/mucki-admin2-f-a.js, css/mucki-admin2-f-a.css
+# Locally the order matters (Vite empties the folder). Here each build runs in its own shop and the package job
+# combines them explicitly (Vite folder first, then only js/ + css/ of Webpack), so the order cannot break it.
+# Both builds are plugin-only (SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 + var/plugins.json reduced to
+# Administration + MuckiAdmin2FA): the core administration is not built.
+#
+# The ZIP is `git archive` of the tag (export-ignore in .gitattributes keeps tests, CI, docs, dev configs out)
+# plus the two artefacts plus a mini vendor/ with only the libraries neither Shopware 6.6 nor 6.7 ships
+# (otphp, bacon-qr-code, dasprid/enum, paragonie/constant_time_encoding; autoloader appended, so a project's
+# own copies win; src/MuckiAdmin2FA.php requires vendor/autoload.php only if it exists).
+# tests/Artifacts/release-archive-test.sh checks the ZIP, .github/scripts/vendor-smoke.sh runs the bundled
+# libraries without Shopware. No Packagist step.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (vX.Y.Z)'
+        required: true
+        type: string
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release.yml'
+      - '.github/scripts/changelog-section.sh'
+      - '.github/scripts/mini-vendor-composer.sh'
+      - '.github/scripts/vendor-smoke.sh'
+      - 'tests/Artifacts/release-archive-test.sh'
+      - 'tests/Artifacts/release-vendor-smoke.php'
+      - '.gitattributes'
+
+permissions:
+  contents: read
+
+concurrency:
+  # Tag push and manual re-run of the same tag share one group.
+  group: release-${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+  cancel-in-progress: false
+
+env:
+  PLUGIN_NAME: MuckiAdmin2FA
+  MODULE_DIR: custom/plugins/MuckiAdmin2FA
+  COMPOSER_NAME: muckiware/admin-2fa-plugin
+  ADMIN_PUBLIC: src/Resources/public/administration
+  BUILD_PHP_VERSION: '8.3'
+
+jobs:
+  prepare:
+    name: Resolve tag and version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      ref: ${{ steps.resolve.outputs.ref }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+    steps:
+      - name: Resolve trigger
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "${GITHUB_EVENT_NAME}" in
+            push)              TAG="${GITHUB_REF_NAME}"; DRY_RUN=false ;;
+            workflow_dispatch) TAG="${INPUT_TAG}";       DRY_RUN=false ;;
+            pull_request)      TAG="";                   DRY_RUN=true ;;
+            *) echo "::error::Unsupported event ${GITHUB_EVENT_NAME}."; exit 1 ;;
+          esac
+          if [ "${DRY_RUN}" = true ]; then
+            REF="${GITHUB_SHA}"
+            echo "Dry run for ${GITHUB_REF}: the ZIP is only uploaded as a workflow artifact."
+          else
+            if ! printf '%s' "${TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::'${TAG}' is not a release tag (vX.Y.Z)."
+              exit 1
+            fi
+            REF="refs/tags/${TAG}"
+          fi
+          {
+            echo "ref=${REF}"
+            echo "dry_run=${DRY_RUN}"
+            echo "tag=${TAG}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout ${{ steps.resolve.outputs.ref }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.ref }}
+
+      - name: Tag must match composer.json
+        id: version
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          DRY_RUN: ${{ steps.resolve.outputs.dry_run }}
+        run: |
+          set -euo pipefail
+          VERSION="$(jq -r '.version // empty' composer.json)"
+          if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::composer.json version '${VERSION}' is not X.Y.Z."
+            exit 1
+          fi
+          if [ "${DRY_RUN}" = true ]; then
+            TAG="v${VERSION}"
+          elif [ "v${VERSION}" != "${TAG}" ]; then
+            echo "::error::composer.json version ${VERSION} does not match tag ${TAG}. Bump composer.json (and CHANGELOG.md) first."
+            exit 1
+          fi
+          echo "Release ${TAG} (dry run: ${DRY_RUN})"
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+          } >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: Admin build ${{ matrix.artefact }} (SW ${{ matrix.shopware-version }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        # Shopware versions pinned like ci.yml.
+        include:
+          # Vite: whole administration folder (.vite/ + assets/).
+          - artefact: vite
+            shopware-version: 'v6.7.17.1'
+            node-version: '24'
+            expect: '.vite/entrypoints.json'
+          # Webpack: only js/ + css/ are taken over by the package job.
+          - artefact: webpack
+            shopware-version: 'v6.6.10.34'
+            node-version: '22'
+            expect: 'js/mucki-admin2-f-a.js'
+    env:
+      # bin/ci boots the kernel without a database (ComposerPluginLoader, fake DATABASE_URL).
+      # Build-only dummy, never used for anything else.
+      APP_ENV: prod
+      APP_SECRET: release-build-only-dummy-secret-not-used-at-runtime-0123456789
+    steps:
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.BUILD_PHP_VERSION }}
+          extensions: mbstring, curl, dom, fileinfo, gd, iconv, intl, json, xml, pdo, phar, zip, sodium, pdo_mysql
+          tools: composer:v2
+          coverage: none
+
+      - name: Checkout Shopware
+        uses: actions/checkout@v4
+        with:
+          repository: shopware/production
+          ref: ${{ matrix.shopware-version }}
+
+      - name: Checkout ${{ env.COMPOSER_NAME }} (${{ needs.prepare.outputs.ref }})
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+          path: ${{ env.MODULE_DIR }}
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      # Same key scheme as ci.yml, so the caches are shared.
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-${{ env.BUILD_PHP_VERSION }}-${{ matrix.shopware-version }}-${{ hashFiles(format('{0}/composer.json', env.MODULE_DIR)) }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.BUILD_PHP_VERSION }}-${{ matrix.shopware-version }}-
+
+      - name: Install Shopware and plugin (composer path repository)
+        run: |
+          set -euo pipefail
+          # See ci.yml: shopware/conflicts vs. twig advisories (throwaway build install only).
+          composer config --json policy.advisories.ignore '["twig/twig"]'
+          composer config repositories.admin2fa '{"type": "path", "url": "${{ env.MODULE_DIR }}", "options": {"symlink": true}}'
+          composer require --no-update \
+            shopware/core:${{ matrix.shopware-version }} \
+            shopware/administration:${{ matrix.shopware-version }} \
+            "${{ env.COMPOSER_NAME }}:@dev"
+          composer update --no-interaction --no-progress --no-scripts
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: vendor/shopware/administration/Resources/app/administration/package-lock.json
+
+      - name: Dump bundles, reduce to Administration + ${{ env.PLUGIN_NAME }}
+        run: |
+          set -euo pipefail
+          chmod +x bin/ci
+          bin/ci bundle:dump
+          jq -e --arg p "${PLUGIN_NAME}" '.[$p].administration.entryFilePath' var/plugins.json > /dev/null \
+            || { echo "::error::${PLUGIN_NAME} has no admin entry in var/plugins.json."; exit 1; }
+          jq --arg p "${PLUGIN_NAME}" 'with_entries(select(.key == "Administration" or .key == $p))' \
+            var/plugins.json > var/plugins.release.json
+          mv var/plugins.release.json var/plugins.json
+          jq -c 'keys' var/plugins.json
+
+      - name: Build only the plugin's admin bundle (${{ matrix.artefact }})
+        env:
+          SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS: '1'
+          SHOPWARE_SKIP_BUNDLE_DUMP: '1'
+          SHOPWARE_SKIP_ENTITY_SCHEMA_DUMP: '1'
+          SHOPWARE_SKIP_ASSET_COPY: '1'
+        run: bash bin/build-administration.sh
+
+      - name: Check ${{ matrix.artefact }} output
+        working-directory: ${{ env.MODULE_DIR }}/${{ env.ADMIN_PUBLIC }}
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          set -euo pipefail
+          find . -type f | sort
+          test -s "${EXPECT}" || { echo "::error::${EXPECT} was not built."; exit 1; }
+
+      - name: Upload Vite artefact
+        if: matrix.artefact == 'vite'
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-vite
+          path: ${{ env.MODULE_DIR }}/${{ env.ADMIN_PUBLIC }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Webpack artefact
+        if: matrix.artefact == 'webpack'
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-webpack
+          path: |
+            ${{ env.MODULE_DIR }}/${{ env.ADMIN_PUBLIC }}/js/
+            ${{ env.MODULE_DIR }}/${{ env.ADMIN_PUBLIC }}/css/
+          if-no-files-found: error
+          retention-days: 7
+
+      # Root composer.json + lock of the build shop: the package job bundles only what no shop ships.
+      - name: Upload shop composer files
+        uses: actions/upload-artifact@v4
+        with:
+          name: shop-composer-${{ matrix.artefact }}
+          path: |
+            composer.json
+            composer.lock
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: Package and verify ZIP
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Checkout ${{ needs.prepare.outputs.ref }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+
+      # Lowest supported PHP: the mini vendor must run on 8.3 (config.platform.php is 8.3 as well).
+      - name: Install PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.BUILD_PHP_VERSION }}
+          extensions: mbstring, iconv, json
+          tools: composer:v2
+          coverage: none
+
+      - name: Download shop composer files (6.6 + 6.7)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shop-composer-*
+          path: ${{ runner.temp }}/shops
+
+      - name: Download Vite artefact
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-vite
+          path: ${{ runner.temp }}/admin-vite
+
+      - name: Download Webpack artefact
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-webpack
+          path: ${{ runner.temp }}/admin-webpack
+
+      - name: Build ZIP (git archive + both admin artefacts)
+        env:
+          WORK: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          STAGE="${WORK}/stage"
+          ADMIN="${STAGE}/${PLUGIN_NAME}/${ADMIN_PUBLIC}"
+          mkdir -p "${STAGE}" dist
+          git archive --format=tar --prefix="${PLUGIN_NAME}/" HEAD | tar -x -C "${STAGE}"
+          if [ -e "${ADMIN}" ]; then
+            echo "::error::${ADMIN_PUBLIC} must not be tracked in git."
+            exit 1
+          fi
+          mkdir -p "${ADMIN}"
+          # Explicit combination: the whole Vite folder, then only Webpack's js/ and css/.
+          cp -R "${WORK}/admin-vite/." "${ADMIN}/"
+          cp -R "${WORK}/admin-webpack/js" "${WORK}/admin-webpack/css" "${ADMIN}/"
+          # Mini vendor/: plugin requires minus php/ext-*/shopware/*, everything both shops ship is "replace"d.
+          MINI="${WORK}/mini-vendor"
+          mkdir -p "${MINI}"
+          bash .github/scripts/mini-vendor-composer.sh composer.json \
+            "${WORK}/shops/shop-composer-webpack" "${WORK}/shops/shop-composer-vite" > "${MINI}/composer.json"
+          jq -c '.require' "${MINI}/composer.json"
+          composer install -d "${MINI}" --no-dev --optimize-autoloader --no-scripts --no-interaction --no-progress
+          if [ -e "${STAGE}/${PLUGIN_NAME}/vendor" ]; then
+            echo "::error::vendor/ must not be tracked in git."
+            exit 1
+          fi
+          cp -R "${MINI}/vendor" "${STAGE}/${PLUGIN_NAME}/vendor"
+          (cd "${STAGE}" && zip -qrX "${GITHUB_WORKSPACE}/dist/${PLUGIN_NAME}-${TAG}.zip" "${PLUGIN_NAME}")
+          unzip -l "dist/${PLUGIN_NAME}-${TAG}.zip" | tail -n 1
+
+      - name: Verify ZIP
+        run: bash tests/Artifacts/release-archive-test.sh "dist/${PLUGIN_NAME}-${TAG}.zip" "${VERSION}"
+
+      # TOTP + QR SVG with only the ZIP's vendor/ plus stand-ins (6.6 lock versions) for what Shopware provides.
+      - name: Smoke test bundled libraries (PHP ${{ env.BUILD_PHP_VERSION }}, without Shopware)
+        env:
+          WORK: ${{ runner.temp }}
+        run: |
+          bash .github/scripts/vendor-smoke.sh "dist/${PLUGIN_NAME}-${TAG}.zip" \
+            "${WORK}/shops/shop-composer-webpack" "${WORK}/smoke"
+
+      - name: Checksum and release notes
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum "${PLUGIN_NAME}-${TAG}.zip" > "${PLUGIN_NAME}-${TAG}.zip.sha256" \
+            && sha256sum -c "${PLUGIN_NAME}-${TAG}.zip.sha256")
+          bash .github/scripts/changelog-section.sh "${VERSION}" CHANGELOG.md > dist/release-notes.md
+          if [ -s dist/release-notes.md ]; then
+            echo "Release notes from CHANGELOG.md ($(wc -l < dist/release-notes.md) lines)."
+          else
+            echo "::warning::CHANGELOG.md has no section for ${VERSION}; the release will use generated notes."
+          fi
+          {
+            echo "### ${PLUGIN_NAME} ${TAG}"
+            echo
+            echo '```'
+            cat "dist/${PLUGIN_NAME}-${TAG}.zip.sha256"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload ZIP as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Attach ZIP to GitHub release
+    needs: [prepare, package]
+    if: needs.prepare.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+          path: dist
+
+      - name: Create release if missing, upload assets
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" > /dev/null 2>&1; then
+            echo "Release ${TAG} exists, only the assets are replaced."
+          elif [ -s dist/release-notes.md ]; then
+            gh release create "${TAG}" --verify-tag --title "${TAG}" --notes-file dist/release-notes.md
+          else
+            gh release create "${TAG}" --verify-tag --title "${TAG}" --generate-notes
+          fi
+          gh release upload "${TAG}" \
+            "dist/${PLUGIN_NAME}-${TAG}.zip" \
+            "dist/${PLUGIN_NAME}-${TAG}.zip.sha256" \
+            --clobber
