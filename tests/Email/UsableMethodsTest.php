@@ -119,4 +119,14 @@ final class UsableMethodsTest extends TestCase
 
         static::assertSame([], $this->usable->list(self::USER));
     }
+
+    public function testBindingIsUsableOnlyForTheSameNormalisedAddress(): void
+    {
+        $binding = $this->usable->binding(' Anna@Example.test');
+        $method = $this->record('e2', 'email', $binding);
+
+        static::assertStringNotContainsString('anna', strtolower($binding));
+        static::assertTrue($this->usable->isUsable($method, 'anna@example.test'));
+        static::assertFalse($this->usable->isUsable($method, 'other@example.test'));
+    }
 }

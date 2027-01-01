@@ -238,6 +238,24 @@ final class RepositoriesTest extends TestCase
         static::assertFalse($repository->markConsumed($id));
     }
 
+    public function testMethodDeleteUnconfirmedOnlyRemovesOwnPendingMethods(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pending = Uuid::randomHex();
+        $confirmed = Uuid::randomHex();
+        $repository->insert(new MethodRecord($pending, $this->userId, 'email', null, 'enc', null, null, null, $now));
+        $repository->insert(new MethodRecord($confirmed, $this->userId, 'totp', null, 'enc', $now, null, null, $now));
+
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, $confirmed), 'confirmed stays');
+        static::assertFalse($repository->deleteUnconfirmed(Uuid::randomHex(), $pending), 'foreign user');
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, Uuid::randomHex()));
+        static::assertTrue($repository->deleteUnconfirmed($this->userId, $pending));
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, $pending), 'already gone');
+        static::assertNull($repository->find($this->userId, $pending));
+        static::assertNotNull($repository->find($this->userId, $confirmed));
+    }
+
     public function testMethodMarkUsedRejectsOlderOrEqualStep(): void
     {
         $repository = new MethodRepository($this->connection, new Clock());

@@ -13,6 +13,7 @@ namespace MuckiAdmin2FA\tests\Management;
 
 use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Email\UsableMethods;
+use MuckiAdmin2FA\Challenge\Challenge;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
@@ -27,6 +28,7 @@ use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Settings;
 use MuckiAdmin2FA\Totp\QrCodeRenderer;
@@ -64,6 +66,7 @@ final class TwoFactorManagerTest extends TestCase
     private int $graceDays = 7;
     /** @var list<MethodType> */
     private array $enabled = [MethodType::Totp];
+    private bool $emailOnly = false;
     private TwoFactorManager $manager;
     private RecordingEnrolmentNotification $notifications;
 
@@ -106,6 +109,7 @@ final class TwoFactorManagerTest extends TestCase
         $settings->method('getGracePeriodDays')->willReturnCallback(fn (): int => $this->graceDays);
         $settings->method('getRememberDeviceDays')->willReturn(30);
         $settings->method('getEnabledMethods')->willReturnCallback(fn (): array => $this->enabled);
+        $settings->method('isEmailOnlyAllowed')->willReturnCallback(fn (): bool => $this->emailOnly);
 
         return new TwoFactorManager(
             $this->methods,
@@ -123,6 +127,8 @@ final class TwoFactorManagerTest extends TestCase
             $audit,
             $this->clock,
             $this->notifications,
+            $this->usableMethods(),
+            new SetupMethodOffer($settings),
         );
     }
 
@@ -609,5 +615,155 @@ final class TwoFactorManagerTest extends TestCase
         $setup = $this->manager->startChallengeSetup($this->challenges->resolve($issued->token, 'administration'));
 
         static::assertStringContainsString('mail%40example.test', $setup['uri']);
+    }
+
+    private function setupChallenge(string $purpose = 'setup'): Challenge
+    {
+        $issued = $this->challenges->issue(self::USER, 'administration', ['write'], $purpose);
+
+        return $this->challenges->resolve($issued->token, 'administration');
+    }
+
+    private function reload(Challenge $c): Challenge
+    {
+        $pending = $this->challengeRows->rows[$c->id]->pendingMethodId;
+
+        return new Challenge($c->id, $c->userId, $c->clientId, $c->scopes, $c->purpose, $pending, $c->expiresAt);
+    }
+
+    private function allowEmailSetup(): void
+    {
+        $this->enabled = [MethodType::Totp, MethodType::Email];
+        $this->emailOnly = true;
+    }
+
+    public function testChallengeEmailSetupCreatesAPendingEmailMethodBoundToTheAddress(): void
+    {
+        $this->allowEmailSetup();
+        $challenge = $this->setupChallenge();
+
+        $id = $this->manager->startChallengeEmailSetup($challenge);
+
+        $method = $this->methods->find(self::USER, $id);
+        static::assertNotNull($method);
+        static::assertSame('email', $method->type);
+        static::assertNull($method->name);
+        static::assertNull($method->confirmedAt);
+        static::assertTrue($this->usableMethods()->isUsable($method, 'Jane@Example.test '));
+        static::assertFalse($this->usableMethods()->isUsable($method, 'other@example.test'));
+        static::assertSame($id, $this->reload($challenge)->pendingMethodId);
+        static::assertSame(0, $this->challengeRows->rows[$challenge->id]->attempts);
+    }
+
+    public function testChallengeEmailSetupReusesOnlyAStillUsablePendingEmailMethod(): void
+    {
+        $this->allowEmailSetup();
+        $challenge = $this->setupChallenge();
+        $first = $this->manager->startChallengeEmailSetup($challenge);
+
+        static::assertSame($first, $this->manager->startChallengeEmailSetup($this->reload($challenge)));
+        static::assertCount(1, $this->methods->rows);
+
+        $this->users->add(new UserInfo(self::USER, 'jane', 'changed@example.test', false));
+        $second = $this->manager->startChallengeEmailSetup($this->reload($challenge));
+
+        static::assertNotSame($first, $second);
+        static::assertSame($second, $this->reload($challenge)->pendingMethodId);
+    }
+
+    public function testSwitchingBetweenTotpAndEmailPendingMethods(): void
+    {
+        $this->allowEmailSetup();
+        $challenge = $this->setupChallenge();
+
+        $totp = $this->manager->startChallengeSetup($challenge)['methodId'];
+        $email = $this->manager->startChallengeEmailSetup($this->reload($challenge));
+        static::assertNotSame($totp, $email);
+        static::assertSame($email, $this->reload($challenge)->pendingMethodId);
+
+        $totpAgain = $this->manager->startChallengeSetup($this->reload($challenge))['methodId'];
+        static::assertNotSame($email, $totpAgain);
+        static::assertSame('totp', $this->methods->find(self::USER, $totpAgain)?->type);
+        static::assertSame($totpAgain, $this->reload($challenge)->pendingMethodId);
+        static::assertSame($totpAgain, $this->manager->startChallengeSetup($this->reload($challenge))['methodId']);
+
+        $emailAgain = $this->manager->startChallengeEmailSetup($this->reload($challenge));
+        static::assertSame('email', $this->methods->find(self::USER, $emailAgain)?->type);
+        static::assertSame($emailAgain, $this->reload($challenge)->pendingMethodId);
+        static::assertSame([$emailAgain], array_keys($this->methods->rows), 'replaced pending methods are removed');
+    }
+
+    /**
+     * A parallel mucki_2fa grant confirms the old pending method between the lookup and the delete.
+     */
+    public function testPendingMethodConfirmedInParallelIsNotDeletedWhenReplaced(): void
+    {
+        $this->allowEmailSetup();
+        $challenge = $this->setupChallenge();
+        $totp = $this->manager->startChallengeSetup($challenge)['methodId'];
+        $this->methods->confirmRightBeforeNextDeleteUnconfirmed = true;
+
+        $this->manager->startChallengeEmailSetup($this->reload($challenge));
+
+        $method = $this->methods->find(self::USER, $totp);
+        static::assertNotNull($method, 'the freshly confirmed method survives');
+        static::assertNotNull($method->confirmedAt);
+    }
+
+    public function testReplacingAnUnusablePendingEmailMethodRemovesItButNeverAConfirmedMethod(): void
+    {
+        $this->allowEmailSetup();
+        $this->addMethod('confirmed1');
+        $challenge = $this->setupChallenge();
+        $first = $this->manager->startChallengeEmailSetup($challenge);
+        $this->users->add(new UserInfo(self::USER, 'jane', 'changed@example.test', false));
+
+        $second = $this->manager->startChallengeEmailSetup($this->reload($challenge));
+
+        static::assertNull($this->methods->find(self::USER, $first));
+        static::assertNotNull($this->methods->find(self::USER, $second));
+        static::assertNotNull($this->methods->find(self::USER, 'confirmed1'));
+
+        $this->challengeRows->setPendingMethod($challenge->id, 'confirmed1');
+        $this->manager->startChallengeSetup($this->reload($challenge));
+        static::assertNotNull($this->methods->find(self::USER, 'confirmed1'), 'a confirmed method is never deleted');
+    }
+
+    public function testChallengeEmailSetupRefusedWhenEmailIsNotOffered(): void
+    {
+        $this->enabled = [MethodType::Email];
+        $this->emailOnly = false;
+
+        $this->expectException(ManagementException::class);
+        try {
+            $this->manager->startChallengeEmailSetup($this->setupChallenge());
+        } finally {
+            static::assertSame([], $this->methods->rows);
+        }
+    }
+
+    public function testChallengeEmailSetupRefusedForNonSetupPurpose(): void
+    {
+        $this->allowEmailSetup();
+
+        $this->expectException(ManagementException::class);
+        try {
+            $this->manager->startChallengeEmailSetup($this->setupChallenge('login'));
+        } finally {
+            static::assertSame([], $this->methods->rows);
+        }
+    }
+
+    public function testChallengeEmailSetupRefusedWithoutAddress(): void
+    {
+        $this->allowEmailSetup();
+        $this->users->add(new UserInfo(self::USER, 'jane', '  ', false));
+
+        $this->expectException(ManagementException::class);
+        try {
+            $this->manager->startChallengeEmailSetup($this->setupChallenge());
+        } finally {
+            static::assertSame([], $this->methods->rows);
+        }
     }
 }

@@ -37,6 +37,14 @@ interface MethodStorage
     public function delete(string $userId, string $methodId): void;
 
     /**
+     * Deletes the method only while it is unconfirmed and belongs to the user (single conditional DELETE, so a method
+     * confirmed by a parallel request is never removed).
+     *
+     * @return bool true if a row was deleted
+     */
+    public function deleteUnconfirmed(string $userId, string $methodId): bool;
+
+    /**
      * Removes confirmed and pending methods of the user.
      */
     public function deleteAllForUser(string $userId): void;

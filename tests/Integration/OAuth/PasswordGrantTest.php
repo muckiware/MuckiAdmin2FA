@@ -196,7 +196,8 @@ final class PasswordGrantTest extends TestCase
         static::assertSame(['email'], $data['methods']);
         static::assertSame(substr($this->userId, 0, 1) . '***@example.test', $data['email_hint']);
         static::assertTrue($data['email_sent']);
-        static::assertSame(60, $data['email_resend_in']);
+        // Whole seconds: the send may cross a second boundary.
+        static::assertContains($data['email_resend_in'], [59, 60]);
         static::assertCount(1, $this->transport->sent);
         static::assertSame($this->userEmail(), $this->transport->sent[0]->getTo()[0]->getAddress());
         static::assertNotNull($this->challengeCodeHash());

@@ -198,6 +198,11 @@ final class FactorVerifierTest extends TestCase
                 $this->inner->delete($userId, $methodId);
             }
 
+            public function deleteUnconfirmed(string $userId, string $methodId): bool
+            {
+                return $this->inner->deleteUnconfirmed($userId, $methodId);
+            }
+
             public function deleteAllForUser(string $userId): void
             {
                 $this->inner->deleteAllForUser($userId);

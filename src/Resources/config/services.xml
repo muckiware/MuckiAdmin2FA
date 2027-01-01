@@ -253,6 +253,12 @@
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
             <argument type="service" id="MuckiAdmin2FA\Enrolment\EnrolmentNotifier"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>
+            <argument type="service" id="MuckiAdmin2FA\Policy\SetupMethodOffer"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Policy\SetupMethodOffer">
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
         </service>
 
         <service id="MuckiAdmin2FA\Controller\SelfServiceController" public="true">
@@ -266,6 +272,9 @@
         <service id="MuckiAdmin2FA\Controller\ChallengeSetupController" public="true">
             <argument type="service" id="MuckiAdmin2FA\Challenge\ChallengeService"/>
             <argument type="service" id="MuckiAdmin2FA\Management\TwoFactorManager"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\EmailCodeService"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>

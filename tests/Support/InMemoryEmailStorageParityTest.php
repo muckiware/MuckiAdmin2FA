@@ -12,6 +12,7 @@
 namespace MuckiAdmin2FA\tests\Support;
 
 use MuckiAdmin2FA\Persistence\ChallengeRecord;
+use MuckiAdmin2FA\Persistence\MethodRecord;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -155,5 +156,24 @@ final class InMemoryEmailStorageParityTest extends TestCase
         $this->users->releaseEmailSend(self::USER);
         $this->users->releaseEmailSend(self::USER);
         static::assertSame(0, $this->users->get(self::USER)->emailWindowCount);
+    }
+
+    /**
+     * Mirrors RepositoriesTest::testMethodDeleteUnconfirmedOnlyRemovesOwnPendingMethods.
+     */
+    public function testMethodDeleteUnconfirmedOnlyRemovesOwnPendingMethods(): void
+    {
+        $other = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+        $methods = new InMemoryMethodStorage([
+            new MethodRecord('m1', self::USER, 'email', null, 'enc', null, null, null, $this->t),
+            new MethodRecord('m2', self::USER, 'totp', null, 'enc', $this->t, null, null, $this->t),
+        ]);
+
+        static::assertFalse($methods->deleteUnconfirmed(self::USER, 'm2'), 'confirmed stays');
+        static::assertFalse($methods->deleteUnconfirmed($other, 'm1'), 'foreign user');
+        static::assertFalse($methods->deleteUnconfirmed(self::USER, 'unknown'));
+        static::assertTrue($methods->deleteUnconfirmed(self::USER, 'm1'));
+        static::assertFalse($methods->deleteUnconfirmed(self::USER, 'm1'), 'already gone');
+        static::assertSame(['m2'], array_keys($methods->rows));
     }
 }

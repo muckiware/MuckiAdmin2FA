@@ -21,6 +21,7 @@ use MuckiAdmin2FA\Core\Policy;
 use MuckiAdmin2FA\Crypto\SecretDecryptionException;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
 use MuckiAdmin2FA\Persistence\ChallengeStorage;
@@ -29,6 +30,7 @@ use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Policy\Requirement;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\Service\Settings;
@@ -63,6 +65,8 @@ final readonly class TwoFactorManager
         private AuditLogger $audit,
         private Clock $clock,
         private EnrolmentNotification $enrolmentNotification,
+        private UsableMethods $usableMethods,
+        private SetupMethodOffer $setupOffer,
     ) {
     }
 
@@ -150,10 +154,7 @@ final readonly class TwoFactorManager
      */
     public function startTotpSetup(string $userId, string $label, ?string $name = null): array
     {
-        $this->methods->deleteUnconfirmedForUserOlderThan(
-            $userId,
-            $this->clock->now()->modify('-' . Defaults::PENDING_METHOD_MAX_AGE_DAYS . ' days')
-        );
+        $this->removeStalePendingMethods($userId);
 
         $secret = $this->totp->generateSecret();
         $id = Uuid::randomHex();
@@ -183,8 +184,9 @@ final readonly class TwoFactorManager
     }
 
     /**
-     * Setup during the forced login: the challenge is the permission. Returns the already pending method of the
-     * challenge again, so that the unauthenticated route cannot be used to create rows in a loop.
+     * TOTP setup during the forced login: the challenge is the permission. Returns the challenge's pending TOTP method
+     * again; a different pending method (e-mail, undecryptable) is replaced and deleted if unconfirmed. So the
+     * unauthenticated routes cannot be used to create rows in a loop: at most one pending row per challenge.
      *
      * @return Setup
      */
@@ -201,9 +203,47 @@ final readonly class TwoFactorManager
         }
 
         $setup = $this->startTotpSetup($challenge->userId, $user->label());
-        $this->challenges->attachPendingMethod($challenge, $setup['methodId']);
+        $this->replacePendingMethod($challenge, $setup['methodId']);
 
         return $setup;
+    }
+
+    /**
+     * E-mail setup during the forced login: the challenge is the permission, so only if the operator rule offers
+     * e-mail (SetupMethodOffer; FactorVerifier relies on it). A refused call creates nothing. Reuses the challenge's
+     * pending e-mail method while it is still bound to the current address; otherwise (none, TOTP, address changed) a
+     * new one is created and attached, and the replaced unconfirmed one is deleted (at most one pending row per
+     * challenge, also while the send is throttled). The code mail is sent by the caller.
+     *
+     * @return string id of the pending e-mail method
+     */
+    public function startChallengeEmailSetup(Challenge $challenge): string
+    {
+        if ($challenge->purpose !== Defaults::PURPOSE_SETUP || !$this->setupOffer->offers(MethodType::Email)) {
+            throw ManagementException::invalidInput('E-mail cannot be set up with this challenge.');
+        }
+        $email = $this->users->find($challenge->userId)?->email;
+        if ($email === null || trim($email) === '') {
+            throw ManagementException::invalidInput('E-mail cannot be set up with this challenge.');
+        }
+        $pending = $challenge->pendingMethodId === null
+            ? null
+            : $this->methods->find($challenge->userId, $challenge->pendingMethodId);
+        if ($pending !== null && $pending->type === MethodType::Email->value && $pending->confirmedAt === null
+            && $this->usableMethods->isUsable($pending, $email)) {
+            return $pending->id;
+        }
+
+        $this->removeStalePendingMethods($challenge->userId);
+        $id = Uuid::randomHex();
+        $now = $this->clock->now();
+        $secret = $this->usableMethods->binding($email);
+        $this->methods->insert(
+            new MethodRecord($id, $challenge->userId, MethodType::Email->value, null, $secret, null, null, null, $now)
+        );
+        $this->replacePendingMethod($challenge, $id);
+
+        return $id;
     }
 
     /**
@@ -341,6 +381,26 @@ final readonly class TwoFactorManager
         if ($target->admin && $this->users->find($actorUserId)?->admin !== true) {
             throw ManagementException::adminTargetForbidden();
         }
+    }
+
+    /**
+     * Attaches $methodId and deletes the challenge's previous pending method if it is still unconfirmed. Conditional
+     * DELETE: a method a parallel mucki_2fa grant has just confirmed is never removed.
+     */
+    private function replacePendingMethod(Challenge $challenge, string $methodId): void
+    {
+        $this->challenges->attachPendingMethod($challenge, $methodId);
+        if ($challenge->pendingMethodId !== null && $challenge->pendingMethodId !== $methodId) {
+            $this->methods->deleteUnconfirmed($challenge->userId, $challenge->pendingMethodId);
+        }
+    }
+
+    private function removeStalePendingMethods(string $userId): void
+    {
+        $this->methods->deleteUnconfirmedForUserOlderThan(
+            $userId,
+            $this->clock->now()->modify('-' . Defaults::PENDING_METHOD_MAX_AGE_DAYS . ' days')
+        );
     }
 
     /**

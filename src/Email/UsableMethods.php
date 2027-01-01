@@ -61,6 +61,14 @@ final readonly class UsableMethods
         return $usable;
     }
 
+    /**
+     * Secret of a new e-mail method for $email: the encrypted fingerprint isUsable() checks against.
+     */
+    public function binding(string $email): string
+    {
+        return $this->encryptor->encrypt(EmailAddress::fingerprint($email, $this->appSecret));
+    }
+
     public function isUsable(MethodRecord $method, ?string $currentEmail): bool
     {
         if ($method->type !== MethodType::Email->value) {

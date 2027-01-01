@@ -103,6 +103,17 @@ final class MethodRepository implements MethodStorage
         );
     }
 
+    public function deleteUnconfirmed(string $userId, string $methodId): bool
+    {
+        $affected = $this->connection->executeStatement(
+            'DELETE FROM `' . Schema::TABLE_METHOD . '`'
+            . ' WHERE `id` = :id AND `user_id` = :userId AND `confirmed_at` IS NULL',
+            ['id' => Uuid::fromHexToBytes($methodId), 'userId' => Uuid::fromHexToBytes($userId)]
+        );
+
+        return $affected === 1;
+    }
+
     public function deleteAllForUser(string $userId): void
     {
         $this->connection->delete(Schema::TABLE_METHOD, ['user_id' => Uuid::fromHexToBytes($userId)]);

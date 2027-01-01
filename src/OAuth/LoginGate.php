@@ -25,6 +25,7 @@ use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Policy\Requirement;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Service\Settings;
 
 /**
@@ -34,6 +35,8 @@ use MuckiAdmin2FA\Service\Settings;
 final readonly class LoginGate
 {
     public const SCOPE_USER_VERIFIED = 'user-verified';
+
+    private SetupMethodOffer $setupOffer;
 
     public function __construct(
         private RequirementEvaluator $evaluator,
@@ -45,6 +48,7 @@ final readonly class LoginGate
         private EmailCodeService $emailCodes,
         private AuditLogger $audit,
     ) {
+        $this->setupOffer = new SetupMethodOffer($settings);
     }
 
     /**
@@ -71,26 +75,13 @@ final readonly class LoginGate
     }
 
     /**
-     * Method types a forced setup offers: enabled and implemented ones, e-mail only with allowEmailOnly (the user has
-     * no other method yet). Never empty: without anything offerable TOTP is offered.
+     * Method types a forced setup offers (rule: SetupMethodOffer). Never empty.
      *
      * @return list<string>
      */
     public function offeredSetupMethods(): array
     {
-        $emailAllowed = $this->settings->isEmailOnlyAllowed();
-        $offered = [];
-        foreach ($this->settings->getEnabledMethods() as $method) {
-            if (!in_array($method->value, Defaults::IMPLEMENTED_METHODS, true)) {
-                continue;
-            }
-            if ($method === MethodType::Email && !$emailAllowed) {
-                continue;
-            }
-            $offered[] = $method->value;
-        }
-
-        return $offered === [] ? [MethodType::Totp->value] : $offered;
+        return $this->setupOffer->offered();
     }
 
     /**
