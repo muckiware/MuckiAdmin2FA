@@ -30,6 +30,9 @@
             <file>tests/Management/TwoFactorManagerTest.php</file>
             <file>tests/Twig/AdminBundleAssetsExtensionTest.php</file>
             <file>tests/Enrolment/EnrolmentNotifierTest.php</file>
+            <file>tests/Email/EmailAddressTest.php</file>
+            <file>tests/Email/EmailCodeHasherTest.php</file>
+            <file>tests/Email/SendLimiterTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

@@ -12,6 +12,7 @@
 namespace MuckiAdmin2FA\Persistence;
 
 use Doctrine\DBAL\Connection;
+use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables as Schema;
 use MuckiAdmin2FA\Service\Clock;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -158,7 +159,7 @@ final class UserStateRepository implements UserStateStorage
                 'userId' => Uuid::fromHexToBytes($userId),
                 'now' => Time::toDb($now),
                 'gapLimit' => Time::toDb($now->modify('-' . $minGapSeconds . ' seconds')),
-                'windowLimit' => Time::toDb($now->modify('-3600 seconds')),
+                'windowLimit' => Time::toDb($now->modify('-' . Defaults::EMAIL_SEND_WINDOW_SECONDS . ' seconds')),
                 'max' => $maxPerHour,
             ]
         );

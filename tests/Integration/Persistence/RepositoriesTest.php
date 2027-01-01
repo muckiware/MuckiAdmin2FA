@@ -383,6 +383,43 @@ final class RepositoriesTest extends TestCase
         static::assertNull($repository->findOpenByPendingMethod($this->userId, $methodId));
     }
 
+    public function testFindByIdReturnsRecordWithEmailCounters(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'byid');
+        static::assertNull($repository->findById(Uuid::randomHex()));
+
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->reserveEmailSend($id, $t, 60, 5);
+
+        $found = $repository->findById($id);
+        static::assertSame($id, $found?->id);
+        static::assertSame(1, $found->emailSendCount);
+        static::assertEquals($t, $found->emailLastSentAt);
+    }
+
+    public function testUndoEmailReservationRestoresCountAndLastSentAt(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'undo');
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->reserveEmailSend($id, $t, 60, 5);
+        $repository->reserveEmailSend($id, $t->modify('+60 seconds'), 60, 5);
+
+        $repository->undoEmailReservation($id, $t);
+        $found = $repository->findById($id);
+        static::assertSame(1, $found?->emailSendCount);
+        static::assertEquals($t, $found->emailLastSentAt);
+
+        $repository->undoEmailReservation($id, null);
+        $found = $repository->findById($id);
+        static::assertSame(0, $found?->emailSendCount);
+        static::assertNull($found->emailLastSentAt);
+
+        $repository->undoEmailReservation($id, null);
+        static::assertSame(0, $repository->findById($id)?->emailSendCount, 'floor 0');
+    }
+
     public function testUserReserveEmailSendSlidingHour(): void
     {
         $repository = new UserStateRepository($this->connection, new Clock());

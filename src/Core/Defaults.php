@@ -29,6 +29,7 @@ final class Defaults
     public const EMAIL_RESEND_SECONDS = 60;
     public const EMAIL_MAX_SENDS_PER_CHALLENGE = 5;
     public const EMAIL_MAX_SENDS_PER_HOUR = 10;
+    public const EMAIL_SEND_WINDOW_SECONDS = 3600;
     public const TOTP_ISSUER = 'Shopware Administration';
     /** Unconfirmed setups older than this many days are removed when a new setup starts. */
     public const PENDING_METHOD_MAX_AGE_DAYS = 1;

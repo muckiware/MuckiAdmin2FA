@@ -38,6 +38,11 @@ final class InMemoryChallengeStorage implements ChallengeStorage
         return null;
     }
 
+    public function findById(string $id): ?ChallengeRecord
+    {
+        return $this->rows[$id] ?? null;
+    }
+
     public function reserveAttempt(string $id, int $max): bool
     {
         $r = $this->rows[$id];
@@ -119,6 +124,16 @@ final class InMemoryChallengeStorage implements ChallengeStorage
     {
         if (isset($this->rows[$id])) {
             $this->change($id, ['emailSendCount' => max(0, $this->rows[$id]->emailSendCount - 1)]);
+        }
+    }
+
+    public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void
+    {
+        if (isset($this->rows[$id])) {
+            $this->change($id, [
+                'emailSendCount' => max(0, $this->rows[$id]->emailSendCount - 1),
+                'emailLastSentAt' => $previousLastSentAt,
+            ]);
         }
     }
 

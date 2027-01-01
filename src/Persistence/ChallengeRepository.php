@@ -54,6 +54,16 @@ final class ChallengeRepository implements ChallengeStorage
         return $row === false ? null : $this->hydrate($row);
     }
 
+    public function findById(string $id): ?ChallengeRecord
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT * FROM `' . Schema::TABLE_CHALLENGE . '` WHERE `id` = :id',
+            ['id' => Uuid::fromHexToBytes($id)]
+        );
+
+        return $row === false ? null : $this->hydrate($row);
+    }
+
     /**
      * Single conditional UPDATE: the attempt limit holds under concurrency.
      */
@@ -150,6 +160,15 @@ final class ChallengeRepository implements ChallengeStorage
         $this->connection->executeStatement(
             'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `email_send_count` = GREATEST(`email_send_count` - 1, 0) WHERE `id` = :id',
             ['id' => Uuid::fromHexToBytes($id)]
+        );
+    }
+
+    public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_CHALLENGE . '` SET `email_send_count` = GREATEST(`email_send_count` - 1, 0),'
+            . ' `email_last_sent_at` = :previous WHERE `id` = :id',
+            ['id' => Uuid::fromHexToBytes($id), 'previous' => Time::toDbOrNull($previousLastSentAt)]
         );
     }
 

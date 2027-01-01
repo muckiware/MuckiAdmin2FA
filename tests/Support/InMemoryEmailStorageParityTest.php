@@ -37,6 +37,17 @@ final class InMemoryEmailStorageParityTest extends TestCase
         ));
     }
 
+    public function testFindByIdReturnsRecordOrNull(): void
+    {
+        $this->challenges->reserveEmailSend(self::CHALLENGE, $this->t, 60, 5);
+
+        $found = $this->challenges->findById(self::CHALLENGE);
+        static::assertSame(self::CHALLENGE, $found?->id);
+        static::assertSame(1, $found->emailSendCount);
+        static::assertEquals($this->t, $found->emailLastSentAt);
+        static::assertNull($this->challenges->findById('unknown'));
+    }
+
     public function testChallengeReserveGapAndMax(): void
     {
         for ($i = 0; $i < 5; ++$i) {
@@ -89,6 +100,27 @@ final class InMemoryEmailStorageParityTest extends TestCase
         static::assertSame(0, $r->emailSendCount);
         static::assertNull($r->emailCodeHash);
         static::assertEquals($this->t, $r->emailLastSentAt);
+    }
+
+    public function testUndoEmailReservationRestoresCountAndLastSentAt(): void
+    {
+        $this->challenges->reserveEmailSend(self::CHALLENGE, $this->t, 60, 5);
+        $this->challenges->reserveEmailSend(self::CHALLENGE, $this->t->modify('+60 seconds'), 60, 5);
+
+        $this->challenges->undoEmailReservation(self::CHALLENGE, $this->t);
+        $r = $this->challenges->rows[self::CHALLENGE];
+        static::assertSame(1, $r->emailSendCount);
+        static::assertEquals($this->t, $r->emailLastSentAt);
+
+        $this->challenges->undoEmailReservation(self::CHALLENGE, null);
+        $r = $this->challenges->rows[self::CHALLENGE];
+        static::assertSame(0, $r->emailSendCount);
+        static::assertNull($r->emailLastSentAt);
+
+        $this->challenges->undoEmailReservation(self::CHALLENGE, null);
+        static::assertSame(0, $this->challenges->rows[self::CHALLENGE]->emailSendCount, 'floor 0');
+        $this->challenges->undoEmailReservation('unknown', null);
+        static::assertCount(1, $this->challenges->rows);
     }
 
     public function testUserSlidingWindow(): void

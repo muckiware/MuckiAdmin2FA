@@ -20,6 +20,8 @@ interface ChallengeStorage
 
     public function findByTokenHash(string $hash): ?ChallengeRecord;
 
+    public function findById(string $id): ?ChallengeRecord;
+
     /**
      * Atomically reserves one verification attempt.
      *
@@ -64,6 +66,12 @@ interface ChallengeStorage
      * Gives back one send of the counter (failed send), keeping email_last_sent_at for the gap.
      */
     public function releaseEmailSend(string $id): void;
+
+    /**
+     * Exact rollback of a reservation that was not used (the user limit refused): count back by one (floor 0) and
+     * email_last_sent_at back to its value before the reservation (may be null).
+     */
+    public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void;
 
     /**
      * Newest unconsumed challenge of the user with this pending method. Expiry is NOT checked here: the caller does.

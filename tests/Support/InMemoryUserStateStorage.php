@@ -11,6 +11,7 @@
  */
 namespace MuckiAdmin2FA\tests\Support;
 
+use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 
@@ -86,7 +87,7 @@ final class InMemoryUserStateStorage implements UserStateStorage
     {
         $s = $this->get($userId);
         $gapOk = $s->emailLastSentAt === null || $s->emailLastSentAt <= $now->modify('-' . $minGapSeconds . ' seconds');
-        $expired = $s->emailWindowStartedAt === null || $s->emailWindowStartedAt <= $now->modify('-3600 seconds');
+        $expired = $s->emailWindowStartedAt === null || $s->emailWindowStartedAt <= $now->modify('-' . Defaults::EMAIL_SEND_WINDOW_SECONDS . ' seconds');
         if (!$gapOk || (!$expired && $s->emailWindowCount >= $maxPerHour)) {
             $this->states[$userId] = $s;
 

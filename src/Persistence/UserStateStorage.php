@@ -51,7 +51,7 @@ interface UserStateStorage
 
     /**
      * Reserves one code mail for the user across all challenges: creates the row if missing, then one conditional
-     * UPDATE (gap respected, 3600 s window restarted with count 1 if expired, otherwise count < $maxPerHour).
+     * UPDATE (gap respected, EMAIL_SEND_WINDOW_SECONDS window restarted with count 1 if expired, otherwise count < $maxPerHour).
      *
      * @return bool true if reserved
      */
