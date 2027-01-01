@@ -7,8 +7,9 @@
 # "Shipped by Shopware" = every locked package reachable from the project's root requires WITHOUT this
 # plugin (the build shops have the plugin installed, so otphp & co. are in their locks only because of it).
 # Packages shipped by ALL given shops go into "replace" and are not bundled; the plugin's requires
-# without php, ext-* and shopware/* go into "require". prepend-autoloader=false lets the project's
-# autoloader win when the project has a library itself.
+# without php, ext-* and shopware/* go into "require" and are ALWAYS bundled, even if the build shops ship
+# them: older patch releases may not (6.6.10.34 ships paragonie/constant_time_encoding, 6.6.10.5 does not).
+# prepend-autoloader=false lets the project's autoloader win when the project has a library itself.
 set -euo pipefail
 
 if [ $# -lt 2 ]; then
@@ -36,14 +37,16 @@ for dir in "$@"; do
     common=$(jq -n --argjson a "$common" --argjson b "$(shipped "$dir")" '$a - ($a - $b)')
 done
 
-jq -n --slurpfile plugin "$plugin_json" --argjson shipped "$common" '{
+jq -n --slurpfile plugin "$plugin_json" --argjson shipped "$common" '
+    ($plugin[0].require | with_entries(select(
+        .key != "php" and (.key | startswith("ext-") | not) and (.key | startswith("shopware/") | not)))) as $direct
+    | {
     name: "muckiware/admin-2fa-plugin-release-vendor",
     description: "Libraries bundled in the MuckiAdmin2FA release ZIP (generated, not committed)",
     type: "project",
     license: "MIT",
-    require: ($plugin[0].require | with_entries(select(
-        .key != "php" and (.key | startswith("ext-") | not) and (.key | startswith("shopware/") | not)))),
-    replace: ($shipped | map({key: ., value: "*"}) | from_entries),
+    require: $direct,
+    replace: ($shipped - ($direct | keys) | map({key: ., value: "*"}) | from_entries),
     config: {
         platform: {php: "8.3"},
         "prepend-autoloader": false,
