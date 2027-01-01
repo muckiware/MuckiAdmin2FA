@@ -68,7 +68,10 @@ final readonly class OAuthRateLimitResetter
             $keys = self::keys($request, $normalise);
             $this->rateLimiter->reset(RateLimiter::OAUTH, $keys['combined']);
             if ($normalise) {
+                // 6.7 only (guarded by $normalise); 6.6 has neither the constants nor the method.
+                // @phpstan-ignore classConstant.notFound, method.notFound
                 $this->rateLimiter->resetIfConfigured(RateLimiter::OAUTH_USER, $keys['username']);
+                // @phpstan-ignore classConstant.notFound, method.notFound
                 $this->rateLimiter->resetIfConfigured(RateLimiter::OAUTH_CLIENT, $keys['client']);
             }
         } catch (\Throwable) {

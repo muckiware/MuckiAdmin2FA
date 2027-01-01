@@ -28,7 +28,6 @@ function getProjectDir(): string
 $testProjectDir = getProjectDir();
 (new Dotenv())->usePutenv()->load($testProjectDir . '/.env');
 
-echo 'DATABASE_URL: '.getenv('DATABASE_URL')."\n";
 echo '$testProjectDir: '.$testProjectDir."\n";
 $loader = (new TestBootstrapper())
     ->addCallingPlugin()

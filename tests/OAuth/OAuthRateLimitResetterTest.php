@@ -27,6 +27,11 @@ final class OAuthRateLimitResetterTest extends TestCase
         return $stack;
     }
 
+    private static function coreHasResetIfConfigured(): bool
+    {
+        return method_exists(RateLimiter::class, 'resetIfConfigured');
+    }
+
     public function testKeysWithCoreNormalisation(): void
     {
         $keys = OAuthRateLimitResetter::keys(self::stack("  ÄdMin \n")->getMainRequest() ?? new Request(), true);
@@ -43,6 +48,10 @@ final class OAuthRateLimitResetterTest extends TestCase
 
     public function testResetUsesNormalisedKeysAndOptionalLimiters(): void
     {
+        if (!self::coreHasResetIfConfigured()) {
+            static::markTestSkipped('RateLimiter::resetIfConfigured() only exists since 6.7 (normalised keys are 6.7-only).');
+        }
+
         $limiter = $this->createMock(RateLimiter::class);
         $limiter->expects(static::once())->method('reset')->with(RateLimiter::OAUTH, 'admin-10.0.0.7');
         $limiter->expects(static::exactly(2))->method('resetIfConfigured')->willReturnCallback(
@@ -58,7 +67,10 @@ final class OAuthRateLimitResetterTest extends TestCase
     {
         $limiter = $this->createMock(RateLimiter::class);
         $limiter->expects(static::once())->method('reset')->with(RateLimiter::OAUTH, ' Admin-10.0.0.7');
-        $limiter->expects(static::never())->method('resetIfConfigured');
+        if (self::coreHasResetIfConfigured()) {
+            // 6.6 has no resetIfConfigured(), so there is nothing that could be called by mistake.
+            $limiter->expects(static::never())->method('resetIfConfigured');
+        }
 
         (new OAuthRateLimitResetter($limiter, self::stack(' Admin'), false))->reset();
     }

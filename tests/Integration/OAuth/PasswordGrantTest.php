@@ -12,7 +12,6 @@
 namespace MuckiAdmin2FA\tests\Integration\OAuth;
 
 use Doctrine\DBAL\Connection;
-use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Persistence\UserStateRepository;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\tests\Integration\Support\TokenEndpointTestBehaviour;
@@ -96,8 +95,11 @@ final class PasswordGrantTest extends TestCase
     public function testExemptUserWithTotpGetsToken(): void
     {
         $this->addConfirmedTotp();
-        (new UserStateRepository($this->getContainer()->get(Connection::class), new Clock()))->save(
-            new UserState($this->userId, null, null, true, null, new \DateTimeImmutable(), 0, null, null)
+        (new UserStateRepository($this->getContainer()->get(Connection::class), new Clock()))->setExempt(
+            $this->userId,
+            true,
+            null,
+            new \DateTimeImmutable()
         );
 
         [$status, $data] = $this->passwordLogin(self::PASSWORD);

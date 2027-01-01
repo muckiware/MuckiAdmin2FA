@@ -11,6 +11,8 @@
  */
 namespace MuckiAdmin2FA\Persistence;
 
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
+
 /**
  * Storage contract for second factor methods (seam for unit tests).
  */
@@ -23,7 +25,12 @@ interface MethodStorage
 
     public function find(string $userId, string $methodId): ?MethodRecord;
 
-    public function confirm(string $methodId): void;
+    /**
+     * Sets confirmed_at together with the enrolment audit (IP, user agent, via), only if not confirmed yet.
+     *
+     * @return bool true only for the request that confirmed the method (atomic)
+     */
+    public function confirm(string $methodId, EnrolmentContext $context): bool;
 
     public function insert(MethodRecord $m): void;
 

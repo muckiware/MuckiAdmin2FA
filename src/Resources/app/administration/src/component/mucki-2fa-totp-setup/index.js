@@ -1,6 +1,7 @@
 import template from './mucki-2fa-totp-setup.html.twig';
 import './mucki-2fa-totp-setup.scss';
 import ensureSnippets from '../../snippet';
+import applyCodeInputAttributes from '../../helper/code-input-attributes';
 
 const TOTP_CODE = /^\d{6}$/;
 const COPIED_FEEDBACK_MS = 2000;
@@ -147,7 +148,9 @@ export default {
 
         focusCode() {
             this.$nextTick(() => {
-                this.$el?.querySelector?.('.mucki-2fa-totp-setup__code input')?.focus();
+                const input = this.$el?.querySelector?.('.mucki-2fa-totp-setup__code input');
+                applyCodeInputAttributes(input, 'one-time-code');
+                input?.focus();
             });
         },
     },

@@ -41,6 +41,16 @@ final class InMemoryTrustedDeviceStorage implements TrustedDeviceStorage
         return null;
     }
 
+    public function markUsed(string $userId, string $id, \DateTimeImmutable $now): void
+    {
+        ++$this->calls;
+        foreach ($this->rows as $i => $r) {
+            if ($r->userId === $userId && $r->id === $id) {
+                $this->rows[$i] = new TrustedDeviceRecord($r->id, $r->userId, $r->tokenHash, $r->userAgent, $r->expiresAt, $now, $r->createdAt);
+            }
+        }
+    }
+
     public function listForUser(string $userId): array
     {
         ++$this->calls;

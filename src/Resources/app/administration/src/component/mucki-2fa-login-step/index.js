@@ -3,6 +3,7 @@ import './mucki-2fa-login-step.scss';
 import ensureSnippets from '../../snippet';
 import { storeDeviceToken } from '../../helper/device-token-storage';
 import { classifyExchangeError, classifySetupError } from '../../helper/two-factor-response';
+import applyCodeInputAttributes from '../../helper/code-input-attributes';
 
 const TOTP_CODE = /^\d{6}$/;
 const SNIPPET = 'mucki-admin-2fa.login';
@@ -278,6 +279,7 @@ export default {
         focusCodeField() {
             this.$nextTick(() => {
                 const input = this.$el?.querySelector?.('.mucki-2fa-login-step__code input');
+                applyCodeInputAttributes(input, this.view === 'recovery' ? 'off' : 'one-time-code');
                 input?.focus();
             });
         },

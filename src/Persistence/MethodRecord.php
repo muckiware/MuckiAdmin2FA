@@ -13,6 +13,7 @@ namespace MuckiAdmin2FA\Persistence;
 
 /**
  * Row of a second factor method. The secret is an already encrypted blob.
+ * confirmedIp/confirmedUserAgent/confirmedVia: security audit of the enrolment, set together with confirmedAt.
  */
 final readonly class MethodRecord
 {
@@ -26,6 +27,9 @@ final readonly class MethodRecord
         public ?int $lastUsedStep,
         public ?\DateTimeImmutable $lastUsedAt,
         public \DateTimeImmutable $createdAt,
+        public ?string $confirmedIp = null,
+        public ?string $confirmedUserAgent = null,
+        public ?string $confirmedVia = null,
     ) {
     }
 }

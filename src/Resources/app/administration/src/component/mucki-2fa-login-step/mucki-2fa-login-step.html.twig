@@ -96,6 +96,7 @@
             <mt-button
                 v-for="item in codeMethods"
                 :key="item"
+                type="button"
                 size="small"
                 :variant="item === method ? 'primary' : 'secondary'"
                 @click="onSelectMethod(item)"

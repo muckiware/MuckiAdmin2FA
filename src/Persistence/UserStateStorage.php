@@ -18,8 +18,6 @@ interface UserStateStorage
 {
     public function get(string $userId): UserState;
 
-    public function save(UserState $state): void;
-
     /**
      * Counts a failed attempt atomically; restarts the counter if the window has elapsed.
      *

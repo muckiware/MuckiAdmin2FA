@@ -28,6 +28,7 @@ use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
+use MuckiAdmin2FA\tests\Support\RecordingEnrolmentNotification;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,6 +46,8 @@ final class TwoFactorCompletionTest extends TestCase
     private TokenResponseExtras $extras;
     private RecordingLogger $logger;
     private ChallengeService $challenges;
+    private RecordingEnrolmentNotification $notifications;
+    private string $lastToken = '';
 
     protected function setUp(): void
     {
@@ -55,6 +58,7 @@ final class TwoFactorCompletionTest extends TestCase
         $this->devices = new InMemoryTrustedDeviceStorage();
         $this->extras = new TokenResponseExtras();
         $this->logger = new RecordingLogger();
+        $this->notifications = new RecordingEnrolmentNotification();
         $this->challenges = new ChallengeService($this->challengeStorage, $this->clock, new AuditLogger($this->logger));
     }
 
@@ -138,9 +142,29 @@ final class TwoFactorCompletionTest extends TestCase
         static::assertTrue($this->logger->has('info: [MuckiAdmin2FA] factor_succeeded user=' . self::USER . ' method=totp ip=10.0.0.7'));
     }
 
+    public function testSucceededAfterSetupNotifiesAboutThePendingMethod(): void
+    {
+        $challenge = $this->challenge('setup');
+        $this->challenges->attachPendingMethod($challenge, 'aa');
+        $challenge = $this->challenges->resolve($this->lastToken, 'administration');
+
+        $this->completion()->succeeded($challenge, 'totp');
+
+        static::assertSame([[self::USER, 'aa']], $this->notifications->calls);
+    }
+
+    public function testSucceededAfterLoginDoesNotNotify(): void
+    {
+        $this->completion()->succeeded($this->challenge('login'), 'totp');
+        $this->completion()->complete($this->challenge('setup'), 'totp', false);
+
+        static::assertSame([], $this->notifications->calls, 'only succeeded() notifies, and only for a setup challenge');
+    }
+
     private function challenge(string $purpose): Challenge
     {
         $issued = $this->challenges->issue(self::USER, 'administration', ['write'], $purpose);
+        $this->lastToken = $issued->token;
 
         return $this->challenges->resolve($issued->token, 'administration');
     }
@@ -162,6 +186,7 @@ final class TwoFactorCompletionTest extends TestCase
             $this->extras,
             new AuditLogger($this->logger),
             $requestStack,
+            $this->notifications,
         );
     }
 }

@@ -82,6 +82,20 @@
             <argument type="service" id="MuckiAdmin2FA\Factor\LoginLockout"/>
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="request_stack"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Enrolment\DbalEnrolmentMailSource">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+
+        <!-- Sends directly through the core MailService (same service id in 6.6 and 6.7), no flow. -->
+        <service id="MuckiAdmin2FA\Enrolment\EnrolmentNotifier">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Enrolment\DbalEnrolmentMailSource"/>
+            <argument type="service" id="Shopware\Core\Content\Mail\Service\MailService"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
         </service>
 
         <service id="MuckiAdmin2FA\OAuth\LoginGate">
@@ -134,6 +148,7 @@
             <argument type="service" id="MuckiAdmin2FA\OAuth\TokenResponseExtras"/>
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument type="service" id="request_stack"/>
+            <argument type="service" id="MuckiAdmin2FA\Enrolment\EnrolmentNotifier"/>
         </service>
 
         <service id="MuckiAdmin2FA\OAuth\TwoFactorGrant" shared="false">
@@ -182,6 +197,7 @@
             <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+            <argument type="service" id="MuckiAdmin2FA\Enrolment\EnrolmentNotifier"/>
         </service>
 
         <service id="MuckiAdmin2FA\Controller\SelfServiceController" public="true">

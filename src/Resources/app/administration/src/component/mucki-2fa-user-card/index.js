@@ -3,6 +3,7 @@ import './mucki-2fa-user-card.scss';
 import ensureSnippets from '../../snippet';
 import { PRIVILEGE_EXEMPT, PRIVILEGE_RESET } from '../../acl';
 import { apiErrorCode } from '../../helper/profile-status';
+import { enrolmentText } from '../../helper/enrolment';
 import { USER_STATE_ACTIVE, USER_STATE_EXEMPT, USER_STATE_GRACE, statusMap, userState } from '../../helper/user-status';
 
 const { Mixin } = Shopware;
@@ -13,14 +14,22 @@ const ERROR_SNIPPETS = {
     MUCKI_ADMIN_2FA__NOT_FOUND: 'errorNotFound',
 };
 const HTTP_FORBIDDEN = 403;
+const CODE_USER_VERIFICATION_REQUIRED = 'MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED';
 
 /**
  * Card "Two-factor authentication" in the user detail (sw-users-permissions-user-detail).
  *
  * Shows the target's status (GET /users/status with the one id) and offers reset and the service account flag.
+ * With the reset privilege the status also carries lastEnrolment ({at, via, ip}), shown as "last set up".
  * The buttons follow the server rules (privilege, not on yourself, an administrator target only for
  * administrators); the server stays the authority, its 403/404 answers end up in an error notification.
  * The exempt state only changes after the server confirmed it.
+ *
+ * Reset and the service account flag (on and off) need a password confirmation: the core sw-verify-user-modal
+ * answers "verified" with a context whose authToken.access has scope user-verified. Order: confirm modal first,
+ * it closes, then the verify modal opens (never two modals at once); "remove exempt" has no confirm modal and
+ * verifies directly. The token lives only in the closure of the one call and is dropped afterwards; cancelling
+ * the verify modal changes nothing.
  */
 export default {
     template,
@@ -54,6 +63,8 @@ export default {
             busy: false,
             showResetModal: false,
             showExemptModal: false,
+            showVerifyModal: false,
+            pendingAction: null,
         };
     },
 
@@ -108,6 +119,23 @@ export default {
             return this.state ? this.$t(`mucki-admin-2fa.userAdmin.status.${this.state}Description`) : '';
         },
 
+        /**
+         * Only present when the caller has mucki_admin_2fa.reset (the server omits lastEnrolment otherwise).
+         */
+        lastEnrolmentText() {
+            const entry = this.status?.lastEnrolment;
+            if (!entry || typeof entry !== 'object') {
+                return '';
+            }
+
+            return enrolmentText(
+                this,
+                entry,
+                'mucki-admin-2fa.userAdmin.lastEnrolment',
+                'mucki-admin-2fa.userAdmin.lastEnrolmentDateOnly',
+            );
+        },
+
         statusVariant() {
             return {
                 [USER_STATE_ACTIVE]: 'positive',
@@ -158,10 +186,10 @@ export default {
 
         onConfirmReset() {
             this.showResetModal = false;
-            this.runAction(
-                () => this.muckiAdmin2faApiService.resetUser(this.userId),
+            this.requireVerification((token) => this.runAction(
+                () => this.muckiAdmin2faApiService.resetUser(this.userId, token),
                 'mucki-admin-2fa.userAdmin.resetSuccess',
-            );
+            ));
         },
 
         onSetExempt() {
@@ -174,16 +202,43 @@ export default {
 
         onConfirmExempt() {
             this.showExemptModal = false;
-            this.changeExempt(true);
+            this.requireVerification((token) => this.changeExempt(true, token));
         },
 
         onRemoveExempt() {
-            this.changeExempt(false);
+            this.requireVerification((token) => this.changeExempt(false, token));
         },
 
-        changeExempt(exempt) {
-            this.runAction(
-                () => this.muckiAdmin2faApiService.setExempt(this.userId, exempt).then(() => {
+        requireVerification(action) {
+            if (this.busy) {
+                return;
+            }
+            this.pendingAction = action;
+            this.showVerifyModal = true;
+        },
+
+        onVerified(context) {
+            const token = context?.authToken?.access;
+            const action = this.pendingAction;
+            this.pendingAction = null;
+            this.showVerifyModal = false;
+            if (typeof token !== 'string' || token === '' || typeof action !== 'function') {
+                return;
+            }
+
+            // Not returned: an error here must not end up in the modal's "wrong password" catch.
+            action(token);
+        },
+
+        onVerifyClose() {
+            // Cancel (or wrong password): drop the pending action, nothing changes.
+            this.showVerifyModal = false;
+            this.pendingAction = null;
+        },
+
+        changeExempt(exempt, token) {
+            return this.runAction(
+                () => this.muckiAdmin2faApiService.setExempt(this.userId, exempt, token).then(() => {
                     this.status = { ...(this.status ?? {}), exempt };
                 }),
                 exempt ? 'mucki-admin-2fa.userAdmin.exemptSetSuccess' : 'mucki-admin-2fa.userAdmin.exemptRemovedSuccess',
@@ -208,6 +263,9 @@ export default {
         },
 
         errorMessage(error) {
+            if (apiErrorCode(error) === CODE_USER_VERIFICATION_REQUIRED) {
+                return this.$t('mucki-admin-2fa.userAdmin.errorVerification');
+            }
             const key = ERROR_SNIPPETS[apiErrorCode(error)]
                 ?? (error?.response?.status === HTTP_FORBIDDEN ? 'errorForbidden' : 'errorGeneral');
 

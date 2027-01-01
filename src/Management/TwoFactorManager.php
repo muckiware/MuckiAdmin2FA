@@ -21,6 +21,8 @@ use MuckiAdmin2FA\Core\Policy;
 use MuckiAdmin2FA\Crypto\SecretDecryptionException;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
+use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
 use MuckiAdmin2FA\Persistence\ChallengeStorage;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
@@ -39,6 +41,7 @@ use Shopware\Core\Framework\Uuid\Uuid;
  * Secrets, codes and tokens are never logged.
  *
  * @phpstan-type Setup array{methodId: string, secret: string, uri: string, svg: string}
+ * @phpstan-type LastEnrolment array{at: ?string, via: ?string, ip: ?string}
  */
 final readonly class TwoFactorManager
 {
@@ -59,13 +62,16 @@ final readonly class TwoFactorManager
         private UserDirectory $users,
         private AuditLogger $audit,
         private Clock $clock,
+        private EnrolmentNotification $enrolmentNotification,
     ) {
     }
 
     /**
      * Never starts the grace period (RequirementEvaluator::peek).
      *
-     * @return array{policy: string, configured: bool, methods: list<array{id: string, type: string, name: ?string, lastUsedAt: ?string}>, recoveryRemaining: int, inGrace: bool, graceEndsAt: ?string, setupRequired: bool, exempt: bool}
+     * The enrolment audit per method is the user's own data (IP and path); the user agent is not exposed here.
+     *
+     * @return array{policy: string, configured: bool, methods: list<array{id: string, type: string, name: ?string, lastUsedAt: ?string, confirmedAt: ?string, confirmedVia: ?string, confirmedIp: ?string}>, recoveryRemaining: int, inGrace: bool, graceEndsAt: ?string, setupRequired: bool, exempt: bool}
      */
     public function status(string $userId): array
     {
@@ -83,6 +89,9 @@ final readonly class TwoFactorManager
                 'type' => $m->type,
                 'name' => $m->name,
                 'lastUsedAt' => $m->lastUsedAt?->format(\DATE_ATOM),
+                'confirmedAt' => $m->confirmedAt?->format(\DATE_ATOM),
+                'confirmedVia' => $m->confirmedVia,
+                'confirmedIp' => $m->confirmedIp,
             ], $confirmed),
             'recoveryRemaining' => $this->recovery->remaining($userId),
             'inGrace' => $policy === Policy::Required && $requirement === Requirement::GraceHint,
@@ -96,18 +105,41 @@ final readonly class TwoFactorManager
 
     /**
      * @param list<string> $userIds
+     * @param bool $withEnrolment adds lastEnrolment (IP of other users: only for callers with the reset privilege)
      *
-     * @return array<string, array{configured: bool, exempt: bool, inGrace: bool}>
+     * @return array<string, array{configured: bool, exempt: bool, inGrace: bool, lastEnrolment?: LastEnrolment|null}>
      */
-    public function usersStatus(array $userIds): array
+    public function usersStatus(array $userIds, bool $withEnrolment = false): array
     {
         $out = [];
         foreach ($userIds as $userId) {
             $status = $this->status($userId);
             $out[$userId] = ['configured' => $status['configured'], 'exempt' => $status['exempt'], 'inGrace' => $status['inGrace']];
+            if ($withEnrolment) {
+                $out[$userId]['lastEnrolment'] = $this->lastEnrolment($userId);
+            }
         }
 
         return $out;
+    }
+
+    /**
+     * @return LastEnrolment|null the most recently confirmed method
+     */
+    private function lastEnrolment(string $userId): ?array
+    {
+        $last = null;
+        foreach ($this->methods->listConfirmed($userId) as $method) {
+            if ($last === null || $method->confirmedAt > $last->confirmedAt) {
+                $last = $method;
+            }
+        }
+
+        return $last === null ? null : [
+            'at' => $last->confirmedAt?->format(\DATE_ATOM),
+            'via' => $last->confirmedVia,
+            'ip' => $last->confirmedIp,
+        ];
     }
 
     /**
@@ -175,9 +207,12 @@ final readonly class TwoFactorManager
     }
 
     /**
+     * The enrolment audit ($context) is stored in the same conditional UPDATE as confirmed_at; afterwards the user
+     * is notified (audit log + mail, never throws).
+     *
      * @return list<string>|null recovery codes if this was the first method, [] for further ones, null for a wrong code
      */
-    public function confirmTotpSetup(string $userId, string $methodId, string $code): ?array
+    public function confirmTotpSetup(string $userId, string $methodId, string $code, EnrolmentContext $context): ?array
     {
         $method = $this->methods->find($userId, $methodId);
         if ($method === null || $method->confirmedAt !== null || $method->type !== MethodType::Totp->value) {
@@ -188,10 +223,15 @@ final readonly class TwoFactorManager
         }
 
         $first = $this->methods->listConfirmed($userId) === [];
-        $this->methods->confirm($methodId);
+        if (!$this->methods->confirm($methodId, $context)) {
+            // A parallel request confirmed it first.
+            throw ManagementException::notFound();
+        }
         $this->audit->log(AuditEvent::MethodAdded, ['user' => $userId, 'method' => $method->type]);
+        $codes = $first ? $this->recovery->regenerate($userId) : [];
+        $this->enrolmentNotification->notify($userId, $methodId);
 
-        return $first ? $this->recovery->regenerate($userId) : [];
+        return $codes;
     }
 
     /**

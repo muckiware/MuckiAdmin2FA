@@ -1,12 +1,77 @@
 # MuckiAdmin2FA — Claude context
 
 Two-factor login (TOTP) for the Shopware 6 administration. Namespace `MuckiAdmin2FA\`, not `LightsOn\`.
-Skeleton, completed in a later task.
+Stage 1 (core + TOTP) is done (0.1.0); stage 2 (e-mail code) and 3 (passkeys) get their own plans.
+Spec: `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md`, plan + ledger with all rulings:
+`docs/superpowers/plans/…stufe1…`, `.superpowers/sdd/2026-12-31-muckiadmin2fa-stufe1-kern-totp/progress.md` (nur lokal, gitignored).
 
 - Package `muckiware/admin-2fa-plugin`, plugin class `MuckiAdmin2FA\MuckiAdmin2FA`, Shopware 6.6/6.7, PHP 8.3–8.5.
 - Logging: every call passes `Defaults::DEFAULT_LOGGER_CONFIG` (`['muwa', 'admin2fa']`) as context; never log secrets, codes or tokens.
-- Tests only via `ddev exec` (run `ddev mutagen sync` first); data providers are `static`.
-  Unit: `phpunit -c phpunit.unit.xml` in the plugin dir; standard: `./vendor/bin/phpunit --configuration=custom/static-plugins/MuckiAdmin2FA` from the project root.
+- Git: the user commits; Claude does not commit.
+
+## Architecture (server)
+
+- `OAuth/GrantRegistrar` (`kernel.request` prio 127, right after core `setupOAuth` 128) replaces the core `password`
+  grant by `TwoFactorPasswordGrant` and adds `TwoFactorGrant` (`mucki_2fa`). Never decorate `GrantTypeFactory`
+  (final/@internal). Overridden League methods keep the League-8 parameter types (6.6 = League 8.5, 6.7 = 9.5).
+- `TwoFactorPasswordGrant` → `LoginGate::decide` (uses `Policy/RequirementEvaluator`, trusted device, bearer hint
+  for `user-verified`) → `TwoFactorRequiredException` (401) or tokens. 6.7-only step `removeExternalToken` via
+  `ExternalTokenRemover` (UserService injected `on-invalid="null"`). Correct password + challenge resets the core
+  OAuth limiter (`OAuthRateLimitResetter`, keys differ 6.6/6.7).
+- `TwoFactorGrant`: validates the client and finalises scopes **as `password`** (core repos only know that grant
+  for `administration`), `FactorVerifier` reserves an attempt before checking (hard limit 5 also in parallel),
+  `TwoFactorCompletion` consumes the challenge before tokens; `TwoFactorErrorSubscriber`/`TokenResponseSubscriber`
+  render `mucki_2fa_*` top-level in both versions (6.6 core would not).
+- Persistence: plain DBAL repositories behind `*Storage` interfaces (unit-test seams, in-memory fakes in
+  `tests/Support`). Single-use/replay via conditional UPDATEs (`markUsed`, `markConsumed`, `reserveAttempt`);
+  lockout atomic in SQL. Tables `mucki_admin_2fa_*`, FK `ON DELETE CASCADE` on `user`.
+- `Management/TwoFactorManager` + controllers (`me`, `users`, `challenge/totp`) + CLI (`reset`, `status`).
+- Drift guards: `tests/OAuth/CoreDriftTest` (unit) and `tests/Integration/OAuth/CoreWiringDriftTest`. If they fail
+  after a Shopware update, re-check the mirrored core code before adjusting the expected strings.
+
+## Rulings that matter for future work
+
+- Grace period starts once per user and is never reset (not by policy switch, not by reset). Reset also lifts the
+  lock and deletes open challenges; a remembered device skips only the challenge, never `setupRequired`.
+- Removing a method from `enabledMethods` only blocks new setups. `IMPLEMENTED_METHODS = ['totp']`; stage 2 must
+  re-add an operator gate in `startTotpSetup`-like entry points.
+- `/users/status` answers `{users: {<id>: {configured, exempt, inGrace}}}` (spec adjusted); `lastEnrolment {at, via, ip}`
+  only for callers with `mucki_admin_2fa.reset`.
+- Enrolment audit (follow-up 2): `MethodStorage::confirm(id, EnrolmentContext)` is a conditional UPDATE that also
+  writes `confirmed_ip/_user_agent/_via`; `Enrolment/EnrolmentNotifier` (log `method_enrolled` + mail via core
+  `MailService`, never throws) runs after the tokens (`TwoFactorCompletion::succeeded`) or after the profile confirm.
+  Mail template type `mucki_admin_2fa.method_enrolled` (migration, removed on uninstall without keepUserData); the core
+  renders the HTML part with autoescape, so no `|e` in the template. 6.6 `MailService::send` needs the keys
+  `salesChannelId` and `senderName` present.
+- Exempt users never get a second factor; only admins can reset/exempt admins; nobody acts on themselves.
+- `phpunit.xml` forces a 64-char test `APP_SECRET` (HS256 JWT needs ≥ 256 bit). Changing `APP_SECRET` makes TOTP
+  secrets undecryptable (recovery code / reset).
+- Admin JS: no `:help-text` in `sw-modal`; `$t(key, {...})`; `mt-text-field` has no `autocomplete` prop in 6.6
+  (Meteor 3) → `helper/code-input-attributes.js` sets it on the `<input>`; buttons inside forms need `type="button"`.
+  `mt-checkbox` uses `:checked`/`@update:checked` (6.6-compatible, 6.7 logs a deprecation warning).
+
+## Tests
+
+Only via `ddev exec` (run `ddev mutagen sync` first); data providers are `static`; new unit test files go into
+`phpunit.unit.xml`.
+- Unit: `ddev exec "cd custom/static-plugins/MuckiAdmin2FA && /var/www/html/vendor/bin/phpunit -c phpunit.unit.xml"`
+- Standard (integration): `ddev exec "./vendor/bin/phpunit --configuration=custom/static-plugins/MuckiAdmin2FA"`
+- PHPStan: `ddev exec "cd custom/static-plugins/MuckiAdmin2FA && /var/www/html/vendor/bin/phpstan analyse -c phpstan.neon"`
+- Integration token requests must send the payload also as JSON body: the test browser sets
+  `CONTENT_TYPE: application/json`, and the 6.6 PSR bridge then ignores form parameters ("unsupported grant type").
+- CI: `.github/workflows/ci.yml` (matrix 6.6 × 8.3/8.4, 6.7 × 8.3/8.4/8.5; integration on 6.6/8.4 and 6.7/8.5).
+
+## Environments
+
+- `sw67` (6.7.17, PHP 8.3, Vite): development shop, plugin under `custom/static-plugins` (composer path repo).
+- `sw66` (6.6.10.5, PHP 8.3 since Task 14, Webpack): plugin is a **copy** in `sw66/custom/static-plugins/MuckiAdmin2FA`
+  (symlinks to sw67 are invisible in the Mutagen container), required via `composer require
+  muckiware/admin-2fa-plugin:@dev`. Refresh: `rsync -a --delete --exclude .git --exclude vendor --exclude .superpowers
+  --exclude node_modules --exclude var --exclude .phpunit.result.cache --exclude composer.lock --exclude src/Resources/public
+  sw67/custom/static-plugins/MuckiAdmin2FA/ sw66/custom/static-plugins/MuckiAdmin2FA/`, then `ddev mutagen sync` in sw66.
+  `LightsOnAdminTheme` there collapses every `mt-checkbox` (height 0) after login – a theme issue, not the plugin's.
+- `muckidrive` (master 0.2.x, PHP 8.4): only temporary copies, full rollback afterwards; otphp/bacon are not
+  installed there (setup fails closed with "could not start setup"). The sw67 Vite artefact runs unchanged.
 
 ## Admin-Bundle-Strategie
 

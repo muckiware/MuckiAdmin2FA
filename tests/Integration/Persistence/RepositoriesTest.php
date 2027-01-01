@@ -14,12 +14,12 @@ namespace MuckiAdmin2FA\tests\Integration\Persistence;
 use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Persistence\ChallengeRecord;
 use MuckiAdmin2FA\Persistence\ChallengeRepository;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodRepository;
 use MuckiAdmin2FA\Persistence\RecoveryCodeRepository;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRepository;
-use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Persistence\UserStateRepository;
 use MuckiAdmin2FA\Service\Clock;
 use PHPUnit\Framework\TestCase;
@@ -59,13 +59,17 @@ final class RepositoriesTest extends TestCase
         static::assertNull($found->confirmedAt);
         static::assertSame('2026-01-02 03:04:05.123', $found->createdAt->format('Y-m-d H:i:s.v'));
 
-        $repository->confirm($methodId);
+        static::assertTrue($repository->confirm($methodId, new EnrolmentContext('profile', '2001:db8::1', 'Browser/1.0')));
+        static::assertFalse($repository->confirm($methodId, new EnrolmentContext('login_setup', '198.51.100.9', null)), 'second confirm loses');
         $repository->markUsed($methodId, 12345);
         $confirmed = $repository->listConfirmed($this->userId);
         static::assertCount(1, $confirmed);
         static::assertSame($methodId, $confirmed[0]->id);
         static::assertSame(12345, $confirmed[0]->lastUsedStep);
         static::assertNotNull($confirmed[0]->lastUsedAt);
+        static::assertSame('profile', $confirmed[0]->confirmedVia);
+        static::assertSame('2001:db8::1', $confirmed[0]->confirmedIp);
+        static::assertSame('Browser/1.0', $confirmed[0]->confirmedUserAgent);
         static::assertNull($repository->find(Uuid::randomHex(), $methodId));
 
         $this->userRepository()->delete([['id' => $this->userId]], Context::createDefaultContext());
@@ -97,19 +101,22 @@ final class RepositoriesTest extends TestCase
         static::assertNull($state->lockedUntil);
     }
 
-    public function testUserStateUpsert(): void
+    public function testUserStateAtomicSettersKeepOtherColumns(): void
     {
         $repository = new UserStateRepository($this->connection, new Clock());
         $utc = new \DateTimeZone('UTC');
         $grace = new \DateTimeImmutable('2026-03-01 10:00:00.500', $utc);
-        $repository->save(new UserState($this->userId, $grace, 'totp', false, null, null, 0, null, null));
         $locked = new \DateTimeImmutable('2026-03-01 11:00:00', $utc);
-        $repository->save(new UserState($this->userId, $grace, 'totp', true, $this->userId, $grace, 3, $grace, $locked));
+
+        static::assertEquals($grace, $repository->startGraceIfMissing($this->userId, $grace));
+        $repository->setPreferredMethod($this->userId, 'totp');
+        $repository->setExempt($this->userId, true, $this->userId, $grace);
+        $repository->lockUntil($this->userId, $locked);
 
         $state = $repository->get($this->userId);
         static::assertTrue($state->exempt);
         static::assertSame($this->userId, $state->exemptBy);
-        static::assertSame(3, $state->failedAttempts);
+        static::assertSame('totp', $state->preferredMethod);
         static::assertSame('2026-03-01 10:00:00.500', $state->graceStartedAt?->format('Y-m-d H:i:s.v'));
         static::assertSame('2026-03-01 11:00:00.000', $state->lockedUntil?->format('Y-m-d H:i:s.v'));
         static::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_user_state'));
@@ -258,6 +265,10 @@ final class RepositoriesTest extends TestCase
         static::assertNull($repository->findValid($this->userId, hash('sha256', 'b'), $now));
         static::assertNull($repository->findValid(Uuid::randomHex(), hash('sha256', 'a'), $now));
         static::assertCount(2, $repository->listForUser($this->userId));
+
+        $repository->markUsed($this->userId, $validId, $now->modify('+1 hour'));
+        $used = array_values(array_filter($repository->listForUser($this->userId), static fn (TrustedDeviceRecord $d): bool => $d->id === $validId));
+        static::assertEquals($now->modify('+1 hour'), $used[0]->lastUsedAt);
 
         $repository->delete($this->userId, $validId);
         static::assertCount(1, $repository->listForUser($this->userId));

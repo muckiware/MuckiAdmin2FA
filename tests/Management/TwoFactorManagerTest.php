@@ -18,6 +18,7 @@ use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Core\Policy;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Management\ManagementException;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserInfo;
@@ -36,6 +37,7 @@ use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
+use MuckiAdmin2FA\tests\Support\RecordingEnrolmentNotification;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use OTPHP\TOTP;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -62,11 +64,13 @@ final class TwoFactorManagerTest extends TestCase
     /** @var list<MethodType> */
     private array $enabled = [MethodType::Totp];
     private TwoFactorManager $manager;
+    private RecordingEnrolmentNotification $notifications;
 
     protected function setUp(): void
     {
         $this->clock = new MutableClock(new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC')));
-        $this->methods = new InMemoryMethodStorage();
+        $this->methods = new InMemoryMethodStorage([], $this->clock);
+        $this->notifications = new RecordingEnrolmentNotification();
         $this->codes = new InMemoryRecoveryCodeStorage();
         $this->devices = new InMemoryTrustedDeviceStorage();
         $this->challengeRows = new InMemoryChallengeStorage();
@@ -104,7 +108,13 @@ final class TwoFactorManagerTest extends TestCase
             $this->users,
             $audit,
             $this->clock,
+            $this->notifications,
         );
+    }
+
+    private static function profile(): EnrolmentContext
+    {
+        return new EnrolmentContext(EnrolmentContext::VIA_PROFILE, '192.0.2.10', 'UnitBrowser');
     }
 
     private function addMethod(string $id, bool $confirmed = true, ?\DateTimeImmutable $createdAt = null, string $user = self::USER): void
@@ -137,7 +147,7 @@ final class TwoFactorManagerTest extends TestCase
     {
         $this->addMethod('aa', false);
 
-        $codes = $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code());
+        $codes = $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
 
         static::assertIsArray($codes);
         static::assertCount(Defaults::RECOVERY_CODE_COUNT, $codes);
@@ -147,12 +157,84 @@ final class TwoFactorManagerTest extends TestCase
         static::assertFalse($this->logger->has($this->code()));
     }
 
+    public function testConfirmStoresTheEnrolmentAuditAndNotifiesAfterwards(): void
+    {
+        $this->addMethod('aa', false);
+
+        $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
+
+        $row = $this->methods->rows['aa'];
+        static::assertSame('profile', $row->confirmedVia);
+        static::assertSame('192.0.2.10', $row->confirmedIp);
+        static::assertSame('UnitBrowser', $row->confirmedUserAgent);
+        static::assertSame([[self::USER, 'aa']], $this->notifications->calls);
+    }
+
+    public function testLostConfirmRaceIs404WithoutSideEffects(): void
+    {
+        $this->addMethod('aa', false);
+        $this->methods->loseNextConfirm = true;
+
+        try {
+            $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
+            static::fail('expected 404');
+        } catch (ManagementException $e) {
+            static::assertSame(404, $e->getStatusCode());
+        }
+
+        static::assertSame('parallel', $this->methods->rows['aa']->confirmedVia);
+        static::assertFalse($this->logger->has('method_added'));
+        static::assertSame([], $this->codes->rows, 'no recovery codes regenerated');
+        static::assertSame([], $this->notifications->calls);
+    }
+
+    public function testWrongCodeDoesNotNotify(): void
+    {
+        $this->addMethod('aa', false);
+
+        $this->manager->confirmTotpSetup(self::USER, 'aa', '000000', self::profile());
+
+        static::assertSame([], $this->notifications->calls);
+    }
+
+    public function testStatusShowsEnrolmentAuditPerMethod(): void
+    {
+        $this->addMethod('aa', false);
+        $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
+
+        $method = $this->manager->status(self::USER)['methods'][0];
+
+        static::assertSame($this->clock->now()->format(\DATE_ATOM), $method['confirmedAt']);
+        static::assertSame('profile', $method['confirmedVia']);
+        static::assertSame('192.0.2.10', $method['confirmedIp']);
+        static::assertArrayNotHasKey('confirmedUserAgent', $method);
+    }
+
+    public function testUsersStatusContainsLastEnrolmentOnlyOnRequest(): void
+    {
+        $this->addMethod('aa', false);
+        $this->manager->confirmTotpSetup(self::USER, 'aa', $this->code(), self::profile());
+        $this->clock->current = $this->clock->current->modify('+60 seconds');
+        $this->addMethod('bb', false);
+        $this->manager->confirmTotpSetup(self::USER, 'bb', $this->code(), new EnrolmentContext(EnrolmentContext::VIA_LOGIN_SETUP, '198.51.100.1', null));
+
+        $plain = $this->manager->usersStatus([self::USER, self::ADMIN]);
+        $full = $this->manager->usersStatus([self::USER, self::ADMIN], true);
+
+        static::assertSame(['configured', 'exempt', 'inGrace'], array_keys($plain[self::USER]));
+        static::assertSame(
+            ['at' => $this->clock->now()->format(\DATE_ATOM), 'via' => 'login_setup', 'ip' => '198.51.100.1'],
+            $full[self::USER]['lastEnrolment']
+        );
+        static::assertNull($full[self::ADMIN]['lastEnrolment']);
+    }
+
     public function testConfirmSecondMethodReturnsEmpty(): void
     {
         $this->addMethod('aa');
         $this->addMethod('bb', false);
 
-        static::assertSame([], $this->manager->confirmTotpSetup(self::USER, 'bb', $this->code()));
+        static::assertSame([], $this->manager->confirmTotpSetup(self::USER, 'bb', $this->code(), self::profile()));
         static::assertSame([], $this->codes->rows, 'existing recovery codes stay untouched');
     }
 
@@ -160,7 +242,7 @@ final class TwoFactorManagerTest extends TestCase
     {
         $this->addMethod('aa', false);
 
-        static::assertNull($this->manager->confirmTotpSetup(self::USER, 'aa', '000000'));
+        static::assertNull($this->manager->confirmTotpSetup(self::USER, 'aa', '000000', self::profile()));
         static::assertNull($this->methods->rows['aa']->confirmedAt);
         static::assertSame([], $this->codes->rows);
     }
@@ -172,7 +254,7 @@ final class TwoFactorManagerTest extends TestCase
 
         foreach (['aa', 'bb', 'zz'] as $id) {
             try {
-                $this->manager->confirmTotpSetup(self::USER, $id, $this->code());
+                $this->manager->confirmTotpSetup(self::USER, $id, $this->code(), self::profile());
                 static::fail('expected 404 for ' . $id);
             } catch (ManagementException $e) {
                 static::assertSame(404, $e->getStatusCode());

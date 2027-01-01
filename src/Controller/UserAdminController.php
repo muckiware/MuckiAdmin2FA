@@ -23,6 +23,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Administration of other users' second factor: status list, reset, service account flag.
+ * Reset and service account flag additionally need a token confirmed with the password (scope user-verified),
+ * checked first, before any target lookup.
  */
 #[Route(defaults: ['_routeScope' => ['api']])]
 final class UserAdminController extends AbstractTwoFactorController
@@ -41,7 +43,7 @@ final class UserAdminController extends AbstractTwoFactorController
         defaults: ['auth_required' => true, PlatformRequest::ATTRIBUTE_ACL => ['user:read']],
         methods: ['GET']
     )]
-    public function status(Request $request): JsonResponse
+    public function status(Request $request, Context $context): JsonResponse
     {
         $ids = $request->query->all()['ids'] ?? [];
         if (!is_array($ids) || count($ids) > self::MAX_IDS) {
@@ -55,7 +57,13 @@ final class UserAdminController extends AbstractTwoFactorController
             $valid[strtolower($id)] = true;
         }
 
-        return new JsonResponse(['users' => (object) $this->manager->usersStatus(array_map('strval', array_keys($valid)))]);
+        // lastEnrolment carries the IP of other administrators: only for callers who may reset the 2FA.
+        $users = $this->manager->usersStatus(
+            array_map('strval', array_keys($valid)),
+            $context->isAllowed(Defaults::PRIVILEGE_RESET)
+        );
+
+        return new JsonResponse(['users' => (object) $users]);
     }
 
     #[Route(
@@ -64,8 +72,9 @@ final class UserAdminController extends AbstractTwoFactorController
         defaults: ['auth_required' => true, PlatformRequest::ATTRIBUTE_ACL => [Defaults::PRIVILEGE_RESET]],
         methods: ['POST']
     )]
-    public function reset(string $userId, Context $context): Response
+    public function reset(string $userId, Request $request, Context $context): Response
     {
+        $this->requireUserVerified($request);
         $actor = $this->actorId($context);
         $target = $this->validId($userId);
         $this->manager->authorizeAdministration($target, $actor);
@@ -82,6 +91,7 @@ final class UserAdminController extends AbstractTwoFactorController
     )]
     public function exempt(string $userId, Request $request, Context $context): Response
     {
+        $this->requireUserVerified($request);
         $actor = $this->actorId($context);
         $target = $this->validId($userId);
         $exempt = $request->request->all()['exempt'] ?? null;

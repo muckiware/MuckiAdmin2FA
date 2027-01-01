@@ -20,6 +20,8 @@ interface TrustedDeviceStorage
 
     public function findValid(string $userId, string $tokenHash, \DateTimeImmutable $now): ?TrustedDeviceRecord;
 
+    public function markUsed(string $userId, string $id, \DateTimeImmutable $now): void;
+
     /**
      * @return list<TrustedDeviceRecord>
      */

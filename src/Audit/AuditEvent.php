@@ -30,6 +30,10 @@ enum AuditEvent: string
     case ExemptChanged = 'exempt_changed';
     case SecretUndecryptable = 'secret_undecryptable';
     case TechnicalError = 'technical_error';
+    case MethodEnrolled = 'method_enrolled';
+    case EnrolmentMailSent = 'enrolment_mail_sent';
+    case EnrolmentMailSkipped = 'enrolment_mail_skipped';
+    case EnrolmentMailFailed = 'enrolment_mail_failed';
 
     /**
      * PSR-3 level method name.
@@ -41,7 +45,10 @@ enum AuditEvent: string
             self::MethodRemoved,
             self::FactorSucceeded,
             self::DeviceRemembered,
-            self::DeviceRevoked => 'info',
+            self::DeviceRevoked,
+            self::MethodEnrolled,
+            self::EnrolmentMailSent,
+            self::EnrolmentMailSkipped => 'info',
             self::FactorFailed,
             self::ChallengeExhausted,
             self::UserLockedOut,
@@ -50,7 +57,8 @@ enum AuditEvent: string
             self::Reset,
             self::ExemptChanged => 'warning',
             self::SecretUndecryptable,
-            self::TechnicalError => 'error',
+            self::TechnicalError,
+            self::EnrolmentMailFailed => 'error',
         };
     }
 }

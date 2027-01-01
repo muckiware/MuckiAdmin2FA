@@ -2,7 +2,11 @@
     "mucki-admin-2fa": {
         "general": {
             "copy": "Kopieren",
-            "copied": "Kopiert"
+            "copied": "Kopiert",
+            "via": {
+                "login_setup": "Login-Einrichtung",
+                "profile": "Profil"
+            }
         },
         "login": {
             "headline": "Zwei-Faktor-Authentifizierung",
@@ -90,7 +94,9 @@
                 "removeText": "Soll die Methode „{name}“ wirklich entfernt werden? Codes aus dieser App werden danach nicht mehr akzeptiert.",
                 "removeLastText": "Das ist Deine letzte Methode. Damit werden auch alle Wiederherstellungscodes und alle gemerkten Geräte entfernt.",
                 "removeLastOptional": "Danach reicht bei der Anmeldung wieder das Passwort.",
-                "removeLastRequired": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben. Bei der nächsten Anmeldung musst Du sie erneut einrichten."
+                "removeLastRequired": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben. Bei der nächsten Anmeldung musst Du sie erneut einrichten.",
+                "enrolment": "Eingerichtet am {date} über {via} von IP {ip}",
+                "enrolmentDateOnly": "Eingerichtet am {date}"
             },
             "recovery": {
                 "cardTitle": "Wiederherstellungscodes",
@@ -174,7 +180,10 @@
             "errorAdminTarget": "Nur ein Administrator darf die Zwei-Faktor-Authentifizierung eines Administrators ändern.",
             "errorNotFound": "Der Benutzer wurde nicht gefunden.",
             "errorForbidden": "Dir fehlt die Berechtigung für diese Aktion.",
-            "errorGeneral": "Die Aktion ist fehlgeschlagen. Bitte versuche es erneut."
+            "errorVerification": "Für diese Aktion ist eine Bestätigung mit Deinem Passwort nötig. Bitte versuche es erneut.",
+            "errorGeneral": "Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.",
+            "lastEnrolment": "Zuletzt eingerichtet: {date}, {via}, IP {ip}",
+            "lastEnrolmentDateOnly": "Zuletzt eingerichtet: {date}"
         }
     },
     "sw-privileges": {

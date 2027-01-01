@@ -36,6 +36,15 @@
         </mt-banner>
         {% endblock %}
 
+        {% block mucki_2fa_user_card_last_enrolment %}
+        <p
+            v-if="lastEnrolmentText"
+            class="mucki-2fa-user-card__last-enrolment"
+        >
+            {{ lastEnrolmentText }}
+        </p>
+        {% endblock %}
+
         {% block mucki_2fa_user_card_restriction %}
         <p
             v-if="restrictionHint"
@@ -174,6 +183,14 @@
             </mt-button>
         </template>
     </sw-modal>
+    {% endblock %}
+
+    {% block mucki_2fa_user_card_verify_modal %}
+    <sw-verify-user-modal
+        v-if="showVerifyModal"
+        @verified="onVerified"
+        @close="onVerifyClose"
+    />
     {% endblock %}
 </mt-card>
 {% endblock %}

@@ -17,6 +17,7 @@ use MuckiAdmin2FA\Challenge\ChallengeException;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Factor\FactorResult;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Factor\FactorVerifier;
 use MuckiAdmin2FA\Factor\LoginLockout;
 use MuckiAdmin2FA\Persistence\MethodRecord;
@@ -31,6 +32,8 @@ use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use MuckiAdmin2FA\Totp\TotpService;
 use OTPHP\TOTP;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final class FactorVerifierTest extends TestCase
 {
@@ -154,9 +157,9 @@ final class FactorVerifierTest extends TestCase
                 return $this->inner->find($userId, $methodId);
             }
 
-            public function confirm(string $methodId): void
+            public function confirm(string $methodId, EnrolmentContext $context): bool
             {
-                $this->inner->confirm($methodId);
+                return $this->inner->confirm($methodId, $context);
             }
 
             public function markUsed(string $methodId, int $step): bool
@@ -346,6 +349,45 @@ final class FactorVerifierTest extends TestCase
 
         static::assertNotNull($this->methods->rows['pp']->confirmedAt);
         static::assertSame(intdiv(self::TS, 30), $this->methods->rows['pp']->lastUsedStep);
+    }
+
+    public function testLostConfirmRaceIsInvalidAndCountsForTheLockout(): void
+    {
+        $this->addMethod('pp', self::SECRET, false);
+        $c = $this->challenge('setup', 'pp');
+        $this->methods->loseNextConfirm = true;
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'totp', $this->code()));
+
+        static::assertSame('parallel', $this->methods->rows['pp']->confirmedVia, 'the winner\'s audit stays untouched');
+        static::assertSame(1, $this->states->get(self::USER)->failedAttempts);
+        static::assertSame(1, $this->attempts($c));
+        static::assertTrue($this->logger->has('factor_failed user=' . self::USER . ' method=totp'));
+    }
+
+    public function testSetupConfirmationRecordsLoginSetupWithRequestData(): void
+    {
+        $requestStack = new RequestStack();
+        $requestStack->push(Request::create('/api/oauth/token', 'POST', [], [], [], ['REMOTE_ADDR' => '203.0.113.9', 'HTTP_USER_AGENT' => 'SetupBrowser']));
+        $verifier = new FactorVerifier(
+            $this->challengeService,
+            $this->methods,
+            $this->encryptor,
+            new TotpService(),
+            $this->recovery,
+            new LoginLockout($this->clock, $this->states),
+            new AuditLogger($this->logger),
+            $this->clock,
+            $requestStack,
+        );
+        $this->addMethod('pp', self::SECRET, false);
+
+        static::assertSame(FactorResult::Ok, $verifier->verify($this->challenge('setup', 'pp'), 'totp', $this->code()));
+
+        $row = $this->methods->rows['pp'];
+        static::assertSame('login_setup', $row->confirmedVia);
+        static::assertSame('203.0.113.9', $row->confirmedIp);
+        static::assertSame('SetupBrowser', $row->confirmedUserAgent);
     }
 
     public function testSetupPurposeIgnoresOtherMethods(): void

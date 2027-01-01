@@ -40,34 +40,6 @@ final class UserStateRepository implements UserStateStorage
         return $row === false ? UserState::default($userId) : $this->hydrate($userId, $row);
     }
 
-    public function save(UserState $s): void
-    {
-        $this->connection->executeStatement(
-            'INSERT INTO `' . Schema::TABLE_USER_STATE . '`
-                (`user_id`, `grace_started_at`, `preferred_method`, `exempt`, `exempt_by`, `exempt_at`,
-                 `failed_attempts`, `failed_window_started_at`, `locked_until`, `created_at`)
-             VALUES
-                (:userId, :grace, :preferred, :exempt, :exemptBy, :exemptAt, :failed, :window, :locked, :now)
-             ON DUPLICATE KEY UPDATE
-                `grace_started_at` = VALUES(`grace_started_at`), `preferred_method` = VALUES(`preferred_method`),
-                `exempt` = VALUES(`exempt`), `exempt_by` = VALUES(`exempt_by`), `exempt_at` = VALUES(`exempt_at`),
-                `failed_attempts` = VALUES(`failed_attempts`), `failed_window_started_at` = VALUES(`failed_window_started_at`),
-                `locked_until` = VALUES(`locked_until`), `updated_at` = VALUES(`created_at`)',
-            [
-                'userId' => Uuid::fromHexToBytes($s->userId),
-                'grace' => Time::toDbOrNull($s->graceStartedAt),
-                'preferred' => $s->preferredMethod,
-                'exempt' => $s->exempt ? 1 : 0,
-                'exemptBy' => $s->exemptBy === null ? null : Uuid::fromHexToBytes($s->exemptBy),
-                'exemptAt' => Time::toDbOrNull($s->exemptAt),
-                'failed' => $s->failedAttempts,
-                'window' => Time::toDbOrNull($s->failedWindowStartedAt),
-                'locked' => Time::toDbOrNull($s->lockedUntil),
-                'now' => Time::toDb($this->clock->now()),
-            ]
-        );
-    }
-
     public function registerFailure(string $userId, \DateTimeImmutable $now, int $windowSeconds): int
     {
         $table = '`' . Schema::TABLE_USER_STATE . '`';

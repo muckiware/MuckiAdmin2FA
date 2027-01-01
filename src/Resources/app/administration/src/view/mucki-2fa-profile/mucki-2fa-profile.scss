@@ -33,6 +33,12 @@
         word-break: break-word;
     }
 
+    &__method-enrolment {
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--color-text-secondary-default, #52667a);
+    }
+
     &__empty,
     &__hint,
     &__recovery-remaining {

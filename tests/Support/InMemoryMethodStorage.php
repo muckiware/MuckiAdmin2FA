@@ -11,19 +11,24 @@
  */
 namespace MuckiAdmin2FA\tests\Support;
 
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
+use MuckiAdmin2FA\Service\Clock;
 
 /**
- * In-memory MethodStorage mirroring the conditional SQL semantics of markUsed().
+ * In-memory MethodStorage mirroring the conditional SQL semantics of markUsed() and confirm().
  */
 final class InMemoryMethodStorage implements MethodStorage
 {
     /** @var array<string, MethodRecord> keyed by id */
     public array $rows = [];
 
+    /** Simulates a parallel request that confirms the method right before our conditional UPDATE. */
+    public bool $loseNextConfirm = false;
+
     /** @param list<MethodRecord> $records */
-    public function __construct(array $records = [])
+    public function __construct(array $records = [], private readonly ?Clock $clock = null)
     {
         foreach ($records as $r) {
             $this->rows[$r->id] = $r;
@@ -45,9 +50,23 @@ final class InMemoryMethodStorage implements MethodStorage
         return $r !== null && $r->userId === $userId ? $r : null;
     }
 
-    public function confirm(string $methodId): void
+    public function confirm(string $methodId, EnrolmentContext $context): bool
     {
-        $this->replace($methodId, ['confirmedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]);
+        if ($this->loseNextConfirm && isset($this->rows[$methodId])) {
+            $this->loseNextConfirm = false;
+            $this->replace($methodId, ['confirmedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC')), 'confirmedVia' => 'parallel']);
+        }
+        if (!isset($this->rows[$methodId]) || $this->rows[$methodId]->confirmedAt !== null) {
+            return false;
+        }
+        $this->replace($methodId, [
+            'confirmedAt' => $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            'confirmedIp' => $context->ip,
+            'confirmedUserAgent' => $context->userAgent,
+            'confirmedVia' => $context->via,
+        ]);
+
+        return true;
     }
 
     public function insert(MethodRecord $m): void
@@ -102,6 +121,9 @@ final class InMemoryMethodStorage implements MethodStorage
             $v['lastUsedStep'],
             $v['lastUsedAt'],
             $v['createdAt'],
+            $v['confirmedIp'],
+            $v['confirmedUserAgent'],
+            $v['confirmedVia'],
         );
     }
 }

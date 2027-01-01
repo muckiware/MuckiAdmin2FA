@@ -67,6 +67,26 @@ class Settings
         return $methods === [] ? [MethodType::Totp] : $methods;
     }
 
+    /**
+     * Mail to the user when a method gets confirmed; default on. The audit columns are written in any case.
+     */
+    public function isEnrolmentNotificationEnabled(): bool
+    {
+        $value = $this->systemConfigService->get(self::CONFIG_PREFIX . 'notifyOnEnrolment');
+
+        return $value === null ? true : (bool) $value;
+    }
+
+    /**
+     * Sender name of the notification mails (core.basicInformation.shopName), '' if not configured.
+     */
+    public function getShopName(): string
+    {
+        $value = $this->systemConfigService->get('core.basicInformation.shopName');
+
+        return is_string($value) ? trim($value) : '';
+    }
+
     private function getDays(string $key, int $default): int
     {
         $value = $this->systemConfigService->get(self::CONFIG_PREFIX . $key);

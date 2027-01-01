@@ -92,7 +92,7 @@ trait ManagementApiTestBehaviour
      *
      * @return array{id: string, username: string, token: string}
      */
-    private function createUserWithToken(bool $admin, array $privileges = []): array
+    private function createUserWithToken(bool $admin, array $privileges = [], bool $userVerified = false): array
     {
         $id = Uuid::randomHex();
         $username = 'mucki2fa_op_' . $id;
@@ -122,7 +122,20 @@ trait ManagementApiTestBehaviour
         ]);
         static::assertSame(200, $status, (string) json_encode($data));
         static::assertIsString($data['access_token'] ?? null);
+        $token = $data['access_token'];
+        if ($userVerified) {
+            [$status, $verified] = $this->tokenRequest([
+                'client_id' => 'administration',
+                'grant_type' => 'password',
+                'scope' => 'user-verified',
+                'username' => $username,
+                'password' => self::PASSWORD,
+            ], $token);
+            static::assertSame(200, $status, (string) json_encode($verified));
+            static::assertIsString($verified['access_token'] ?? null);
+            $token = $verified['access_token'];
+        }
 
-        return ['id' => $id, 'username' => $username, 'token' => $data['access_token']];
+        return ['id' => $id, 'username' => $username, 'token' => $token];
     }
 }

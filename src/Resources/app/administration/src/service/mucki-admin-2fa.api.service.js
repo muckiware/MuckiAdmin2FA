@@ -121,16 +121,16 @@ export default class MuckiAdmin2faApiService extends ApiService {
             .then((response) => ApiService.handleResponse(response));
     }
 
-    resetUser(userId) {
+    resetUser(userId, verifiedToken = null) {
         return this.httpClient
-            .post(`${this.getApiBasePath()}/users/${userId}/reset`, {}, { headers: this.getBasicHeaders() })
+            .post(`${this.getApiBasePath()}/users/${userId}/reset`, {}, { headers: this.verifiedHeaders(verifiedToken) })
             .then((response) => ApiService.handleResponse(response));
     }
 
-    setExempt(userId, exempt) {
+    setExempt(userId, exempt, verifiedToken = null) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/users/${userId}/exempt`, { exempt: Boolean(exempt) }, {
-                headers: this.getBasicHeaders(),
+                headers: this.verifiedHeaders(verifiedToken),
             })
             .then((response) => ApiService.handleResponse(response));
     }

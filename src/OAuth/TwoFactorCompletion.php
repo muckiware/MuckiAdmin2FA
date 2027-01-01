@@ -19,6 +19,7 @@ use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
 use MuckiAdmin2FA\Factor\LoginLockout;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
@@ -40,6 +41,7 @@ final readonly class TwoFactorCompletion
         private TokenResponseExtras $extras,
         private AuditLogger $audit,
         private RequestStack $requestStack,
+        private EnrolmentNotification $enrolmentNotification,
     ) {
     }
 
@@ -66,9 +68,16 @@ final readonly class TwoFactorCompletion
         $this->externalTokenRemover->remove($c->userId);
     }
 
+    /**
+     * Runs after the tokens were issued. After a forced setup the user is told about the new method (audit log +
+     * mail); the notifier never throws.
+     */
     public function succeeded(Challenge $c, string $method): void
     {
         $this->audit->log(AuditEvent::FactorSucceeded, $this->fields($c->userId, $method));
+        if ($c->purpose === Defaults::PURPOSE_SETUP && $c->pendingMethodId !== null) {
+            $this->enrolmentNotification->notify($c->userId, $c->pendingMethodId);
+        }
     }
 
     /**

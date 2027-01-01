@@ -63,7 +63,22 @@ final readonly class TrustedDeviceService
             return false;
         }
 
-        return $this->storage->findValid($userId, self::hash($token), $this->clock->now()) !== null;
+        // "0 = off" also disables devices remembered earlier; a shortened setting applies to old tokens, too.
+        $days = $this->settings->getRememberDeviceDays();
+        if ($days <= 0) {
+            return false;
+        }
+
+        $now = $this->clock->now();
+        $device = $this->storage->findValid($userId, self::hash($token), $now);
+        if ($device === null || $device->createdAt->modify('+' . $days . ' days') <= $now) {
+            return false;
+        }
+
+        // Shown as "last used" in the profile; only the gate calls this, right before tokens are issued.
+        $this->storage->markUsed($userId, $device->id, $now);
+
+        return true;
     }
 
     /**

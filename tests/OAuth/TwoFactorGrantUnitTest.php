@@ -35,6 +35,7 @@ use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
+use MuckiAdmin2FA\tests\Support\RecordingEnrolmentNotification;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
@@ -186,6 +187,7 @@ final class TwoFactorGrantUnitTest extends TestCase
             new TokenResponseExtras(),
             $this->audit,
             new RequestStack(),
+            new RecordingEnrolmentNotification(),
         );
     }
 }

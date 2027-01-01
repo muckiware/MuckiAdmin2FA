@@ -16,14 +16,17 @@ use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Challenge\Challenge;
 use MuckiAdmin2FA\Challenge\ChallengeException;
 use MuckiAdmin2FA\Challenge\ChallengeService;
+use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Crypto\SecretDecryptionException;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\Totp\TotpService;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Checks the second factor (TOTP or recovery code) against a resolved challenge.
@@ -33,7 +36,6 @@ use MuckiAdmin2FA\Totp\TotpService;
  */
 final readonly class FactorVerifier
 {
-    private const PURPOSE_SETUP = 'setup';
     private const METHOD_RECOVERY = 'recovery';
 
     public function __construct(
@@ -45,6 +47,7 @@ final readonly class FactorVerifier
         private LoginLockout $lockout,
         private AuditLogger $audit,
         private Clock $clock,
+        private RequestStack $requestStack = new RequestStack(),
     ) {
     }
 
@@ -80,11 +83,11 @@ final readonly class FactorVerifier
     private function matches(Challenge $c, string $method, string $code): bool
     {
         if ($method === MethodType::Totp->value) {
-            return $c->purpose === self::PURPOSE_SETUP
+            return $c->purpose === Defaults::PURPOSE_SETUP
                 ? $this->matchesPending($c, $code)
                 : $this->matchesAnyConfirmed($c->userId, $code);
         }
-        if ($method === self::METHOD_RECOVERY && $c->purpose !== self::PURPOSE_SETUP) {
+        if ($method === self::METHOD_RECOVERY && $c->purpose !== Defaults::PURPOSE_SETUP) {
             return $this->matchesRecovery($c->userId, $code);
         }
 
@@ -124,9 +127,13 @@ final readonly class FactorVerifier
         if (!$this->matchesTotp($record, $code)) {
             return false;
         }
-        $this->methods->confirm($record->id);
 
-        return true;
+        // Conditional UPDATE: losing a parallel confirmation counts as a mismatch. The audit columns (IP, user
+        // agent, via) are written in the same statement.
+        return $this->methods->confirm(
+            $record->id,
+            EnrolmentContext::fromRequest($this->requestStack->getMainRequest(), EnrolmentContext::VIA_LOGIN_SETUP)
+        );
     }
 
     /**

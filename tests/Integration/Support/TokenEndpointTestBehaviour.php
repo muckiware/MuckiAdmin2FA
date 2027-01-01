@@ -20,6 +20,7 @@ use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\Test\RateLimiter\DisableRateLimiterCompilerPass;
 use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Shared fixtures for tests that drive POST /api/oauth/token through the kernel.
@@ -79,14 +80,26 @@ trait TokenEndpointTestBehaviour
      */
     private function tokenRequest(array $payload, ?string $bearer = null): array
     {
-        $browser = $this->getBrowser(false);
-        $browser->setServerParameter('HTTP_Authorization', $bearer === null ? '' : 'Bearer ' . $bearer);
-        $browser->request('POST', '/api/oauth/token', $payload);
-        $response = $browser->getResponse();
+        $response = $this->tokenResponse($payload, $bearer);
         $data = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         static::assertIsArray($data);
 
         return [$response->getStatusCode(), $data];
+    }
+
+    /**
+     * @param array<string, string> $payload
+     */
+    private function tokenResponse(array $payload, ?string $bearer = null): Response
+    {
+        $browser = $this->getBrowser(false);
+        $browser->setServerParameter('HTTP_Authorization', $bearer === null ? '' : 'Bearer ' . $bearer);
+        // The test browser sends CONTENT_TYPE application/json. The 6.6 PSR bridge then parses only the raw
+        // body (form parameters alone end in "unsupported grant type"), 6.7 falls back to the form. So send
+        // the payload as JSON body as well, like the core test helpers and the administration do.
+        $browser->request('POST', '/api/oauth/token', $payload, [], [], (string) json_encode($payload, \JSON_THROW_ON_ERROR));
+
+        return $browser->getResponse();
     }
 
     /**

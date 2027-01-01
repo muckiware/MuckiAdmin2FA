@@ -58,12 +58,14 @@ final class AuditLoggerTest extends TestCase
     {
         $info = ['MethodAdded' => 'method_added', 'MethodRemoved' => 'method_removed',
             'FactorSucceeded' => 'factor_succeeded', 'DeviceRemembered' => 'device_remembered',
-            'DeviceRevoked' => 'device_revoked'];
+            'DeviceRevoked' => 'device_revoked', 'MethodEnrolled' => 'method_enrolled',
+            'EnrolmentMailSent' => 'enrolment_mail_sent', 'EnrolmentMailSkipped' => 'enrolment_mail_skipped'];
         $warning = ['FactorFailed' => 'factor_failed', 'ChallengeExhausted' => 'challenge_exhausted',
             'UserLockedOut' => 'user_locked_out', 'RecoveryCodeUsed' => 'recovery_code_used',
             'RecoveryCodesRegenerated' => 'recovery_codes_regenerated', 'Reset' => 'reset',
             'ExemptChanged' => 'exempt_changed'];
-        $error = ['SecretUndecryptable' => 'secret_undecryptable', 'TechnicalError' => 'technical_error'];
+        $error = ['SecretUndecryptable' => 'secret_undecryptable', 'TechnicalError' => 'technical_error',
+            'EnrolmentMailFailed' => 'enrolment_mail_failed'];
 
         foreach (['info' => $info, 'warning' => $warning, 'error' => $error] as $level => $cases) {
             foreach ($cases as $name => $value) {
@@ -88,8 +90,8 @@ final class AuditLoggerTest extends TestCase
 
     public function testAllCasesAreCovered(): void
     {
-        $this->assertCount(14, AuditEvent::cases());
-        $this->assertCount(14, iterator_to_array(self::levelProvider()));
+        $this->assertCount(18, AuditEvent::cases());
+        $this->assertCount(18, iterator_to_array(self::levelProvider()));
     }
 
     public function testLoggerExceptionIsSwallowed(): void

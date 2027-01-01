@@ -58,6 +58,19 @@ class SettingsTest extends TestCase
         static::assertSame([MethodType::Totp], $settings->getEnabledMethods());
     }
 
+    public function testEnrolmentNotificationDefaultsToOnAndCanBeSwitchedOff(): void
+    {
+        static::assertTrue($this->settings()->isEnrolmentNotificationEnabled());
+        static::assertFalse($this->settings(['MuckiAdmin2FA.config.notifyOnEnrolment' => false])->isEnrolmentNotificationEnabled());
+        static::assertTrue($this->settings(['MuckiAdmin2FA.config.notifyOnEnrolment' => true])->isEnrolmentNotificationEnabled());
+    }
+
+    public function testShopNameIsTrimmedOrEmpty(): void
+    {
+        static::assertSame('', $this->settings()->getShopName());
+        static::assertSame('Demo Shop', $this->settings(['core.basicInformation.shopName' => ' Demo Shop '])->getShopName());
+    }
+
     public function testUnknownPolicyFallsBackToOptional(): void
     {
         $settings = $this->settings(['MuckiAdmin2FA.config.policy' => 'bogus']);

@@ -11,6 +11,7 @@
  */
 namespace MuckiAdmin2FA\Controller;
 
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Management\ManagementException;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserDirectory;
@@ -59,7 +60,12 @@ final class SelfServiceController extends AbstractTwoFactorController
         $userId = $this->actorId($context);
         $code = $this->requiredString($request, 'code');
 
-        $codes = $this->manager->confirmTotpSetup($userId, $this->validId($methodId), $code);
+        $codes = $this->manager->confirmTotpSetup(
+            $userId,
+            $this->validId($methodId),
+            $code,
+            EnrolmentContext::fromRequest($request, EnrolmentContext::VIA_PROFILE)
+        );
         if ($codes === null) {
             throw ManagementException::invalidCode();
         }

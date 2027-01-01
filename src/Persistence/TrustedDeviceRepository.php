@@ -47,6 +47,15 @@ final class TrustedDeviceRepository implements TrustedDeviceStorage
         return $row === false ? null : $this->hydrate($row);
     }
 
+    public function markUsed(string $userId, string $id, \DateTimeImmutable $now): void
+    {
+        $this->connection->update(
+            Schema::TABLE_TRUSTED_DEVICE,
+            ['last_used_at' => Time::toDb($now)],
+            ['id' => Uuid::fromHexToBytes($id), 'user_id' => Uuid::fromHexToBytes($userId)]
+        );
+    }
+
     /**
      * @return list<TrustedDeviceRecord>
      */

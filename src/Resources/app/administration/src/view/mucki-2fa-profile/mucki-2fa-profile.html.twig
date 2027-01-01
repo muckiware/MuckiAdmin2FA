@@ -79,7 +79,15 @@
                         :key="method.id"
                         class="mucki-2fa-profile__method"
                     >
-                        <td class="mucki-2fa-profile__method-name">{{ methodLabel(method) }}</td>
+                        <td class="mucki-2fa-profile__method-name">
+                            {{ methodLabel(method) }}
+                            <div
+                                v-if="methodEnrolment(method)"
+                                class="mucki-2fa-profile__method-enrolment"
+                            >
+                                {{ methodEnrolment(method) }}
+                            </div>
+                        </td>
                         <td>{{ methodTypeLabel(method) }}</td>
                         <td>{{ dateOrNever(method.lastUsedAt) }}</td>
                         <td class="mucki-2fa-profile__actions-cell">

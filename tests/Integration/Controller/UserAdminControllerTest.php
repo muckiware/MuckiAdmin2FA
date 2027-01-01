@@ -46,7 +46,7 @@ final class UserAdminControllerTest extends TestCase
         static::assertSame(403, $status);
         static::assertSame(1, $this->rowCount('mucki_admin_2fa_method', $target['id']));
 
-        $withPrivilege = $this->createUserWithToken(false, ['mucki_admin_2fa.reset']);
+        $withPrivilege = $this->createUserWithToken(false, ['mucki_admin_2fa.reset'], true);
         [$status] = $this->api('POST', '/users/' . $target['id'] . '/reset', $withPrivilege['token']);
         static::assertSame(204, $status);
         static::assertSame(0, $this->rowCount('mucki_admin_2fa_method', $target['id']));
@@ -66,7 +66,7 @@ final class UserAdminControllerTest extends TestCase
             ['id' => Uuid::randomBytes(), 'hash' => hash('sha256', 'x'), 'user' => Uuid::fromHexToBytes($target['id'])]
         );
 
-        [$status] = $this->api('POST', '/users/' . $target['id'] . '/reset', $this->createUserWithToken(true)['token']);
+        [$status] = $this->api('POST', '/users/' . $target['id'] . '/reset', $this->createUserWithToken(true, [], true)['token']);
 
         static::assertSame(204, $status);
         static::assertSame(0, $this->rowCount('mucki_admin_2fa_method', $target['id']));
@@ -76,7 +76,7 @@ final class UserAdminControllerTest extends TestCase
 
     public function testCannotResetSelf(): void
     {
-        $token = $this->adminToken();
+        $token = $this->accessToken(true);
         $this->addConfirmedTotp();
 
         [$status, $data] = $this->api('POST', '/users/' . $this->userId . '/reset', $token);
@@ -89,7 +89,7 @@ final class UserAdminControllerTest extends TestCase
     public function testNonAdminCannotResetAdmin(): void
     {
         $this->addConfirmedTotp();
-        $operator = $this->createUserWithToken(false, ['mucki_admin_2fa.reset', 'mucki_admin_2fa.exempt']);
+        $operator = $this->createUserWithToken(false, ['mucki_admin_2fa.reset', 'mucki_admin_2fa.exempt'], true);
 
         [$status, $data] = $this->api('POST', '/users/' . $this->userId . '/reset', $operator['token']);
         static::assertSame(403, $status, (string) json_encode($data));
@@ -104,7 +104,7 @@ final class UserAdminControllerTest extends TestCase
     public function testUnknownOrMalformedTargetIs404(): void
     {
         foreach ([Uuid::randomHex(), 'nope'] as $id) {
-            [$status] = $this->api('POST', '/users/' . $id . '/reset', $this->adminToken());
+            [$status] = $this->api('POST', '/users/' . $id . '/reset', $this->accessToken(true));
             static::assertSame(404, $status, $id);
         }
     }
@@ -112,13 +112,13 @@ final class UserAdminControllerTest extends TestCase
     public function testExemptRequiresPrivilege(): void
     {
         $target = $this->createUserWithToken(false);
-        $plain = $this->createUserWithToken(false, ['mucki_admin_2fa.reset']);
+        $plain = $this->createUserWithToken(false, ['mucki_admin_2fa.reset'], true);
 
         [$status] = $this->api('POST', '/users/' . $target['id'] . '/exempt', $plain['token'], ['exempt' => true]);
         static::assertSame(403, $status);
         static::assertFalse($this->states()->get($target['id'])->exempt);
 
-        $allowed = $this->createUserWithToken(false, ['mucki_admin_2fa.exempt']);
+        $allowed = $this->createUserWithToken(false, ['mucki_admin_2fa.exempt'], true);
         [$status] = $this->api('POST', '/users/' . $target['id'] . '/exempt', $allowed['token'], ['exempt' => true]);
         static::assertSame(204, $status);
         $state = $this->states()->get($target['id']);
@@ -133,7 +133,7 @@ final class UserAdminControllerTest extends TestCase
     public function testExemptValidatesBodyAndSelf(): void
     {
         $target = $this->createUserWithToken(false);
-        $token = $this->adminToken();
+        $token = $this->accessToken(true);
 
         foreach ([[], ['exempt' => 'true'], ['exempt' => 1], ['exempt' => null]] as $body) {
             [$status] = $this->api('POST', '/users/' . $target['id'] . '/exempt', $token, $body);
@@ -141,6 +141,89 @@ final class UserAdminControllerTest extends TestCase
         }
         [$status] = $this->api('POST', '/users/' . $this->userId . '/exempt', $token, ['exempt' => true]);
         static::assertSame(403, $status);
+    }
+
+    public function testResetAndExemptRequireUserVerifiedToken(): void
+    {
+        $target = $this->createUserWithToken(false);
+        $this->setUpMethodFor($target['id']);
+        $operator = $this->createUserWithToken(false, ['mucki_admin_2fa.reset', 'mucki_admin_2fa.exempt']);
+
+        foreach ([['/reset', null], ['/exempt', ['exempt' => true]]] as [$path, $body]) {
+            [$status, $data] = $this->api('POST', '/users/' . $target['id'] . $path, $operator['token'], $body);
+            static::assertSame(403, $status, $path . ' ' . json_encode($data));
+            static::assertSame('MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED', self::errorCode($data));
+        }
+        static::assertSame(1, $this->rowCount('mucki_admin_2fa_method', $target['id']));
+        static::assertFalse($this->states()->get($target['id'])->exempt);
+
+        $verified = $this->createUserWithToken(false, ['mucki_admin_2fa.reset', 'mucki_admin_2fa.exempt'], true);
+        [$status] = $this->api('POST', '/users/' . $target['id'] . '/exempt', $verified['token'], ['exempt' => true]);
+        static::assertSame(204, $status);
+        static::assertTrue($this->states()->get($target['id'])->exempt);
+        [$status] = $this->api('POST', '/users/' . $target['id'] . '/reset', $verified['token']);
+        static::assertSame(204, $status);
+        static::assertSame(0, $this->rowCount('mucki_admin_2fa_method', $target['id']));
+    }
+
+    public function testVerificationCheckComesBeforeTargetChecks(): void
+    {
+        $token = $this->createUserWithToken(false, ['mucki_admin_2fa.reset'])['token'];
+
+        [$status, $data] = $this->api('POST', '/users/' . Uuid::randomHex() . '/reset', $token);
+
+        static::assertSame(403, $status);
+        static::assertSame('MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED', self::errorCode($data), 'no 404 before the verification');
+    }
+
+    public function testAclComesBeforeVerificationForOperatorsWithoutPrivilege(): void
+    {
+        $target = $this->createUserWithToken(false);
+        $plain = $this->createUserWithToken(false);
+
+        foreach ([['/reset', null], ['/exempt', ['exempt' => true]]] as [$path, $body]) {
+            [$status, $data] = $this->api('POST', '/users/' . $target['id'] . $path, $plain['token'], $body);
+            static::assertSame(403, $status, $path . ' ' . json_encode($data));
+            static::assertSame('FRAMEWORK__MISSING_PRIVILEGE_ERROR', self::errorCode($data), $path . ': the core ACL answers first');
+        }
+    }
+
+    public function testExemptVerificationComesBeforeTargetAndBodyChecks(): void
+    {
+        $token = $this->createUserWithToken(false, ['mucki_admin_2fa.exempt'])['token'];
+
+        foreach ([[Uuid::randomHex(), ['exempt' => true]], [$this->userId, ['exempt' => 'yes']], [$this->userId, []], ['not-an-id', null]] as [$target, $body]) {
+            [$status, $data] = $this->api('POST', '/users/' . $target . '/exempt', $token, $body);
+            static::assertSame(403, $status, json_encode($body) . ' ' . json_encode($data));
+            static::assertSame('MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED', self::errorCode($data));
+        }
+    }
+
+    public function testUsersStatusContainsLastEnrolmentOnlyWithResetPrivilege(): void
+    {
+        $methodId = $this->addConfirmedTotp();
+        $this->getContainer()->get(Connection::class)->executeStatement(
+            'UPDATE mucki_admin_2fa_method SET confirmed_ip = :ip, confirmed_via = :via WHERE id = :id',
+            ['ip' => '203.0.113.5', 'via' => 'login_setup', 'id' => Uuid::fromHexToBytes($methodId)]
+        );
+        $other = $this->createUserWithToken(false);
+        $reader = $this->createUserWithToken(false, ['user:read']);
+        $resetter = $this->createUserWithToken(false, ['user:read', 'mucki_admin_2fa.reset']);
+
+        [$status, $data] = $this->api('GET', '/users/status', $reader['token'], null, ['ids' => [$this->userId, $other['id']]]);
+        static::assertSame(200, $status, (string) json_encode($data));
+        static::assertArrayNotHasKey('lastEnrolment', $data['users'][$this->userId]);
+        static::assertArrayNotHasKey('lastEnrolment', $data['users'][$other['id']]);
+
+        [$status, $data] = $this->api('GET', '/users/status', $resetter['token'], null, ['ids' => [$this->userId, $other['id']]]);
+        static::assertSame(200, $status, (string) json_encode($data));
+        $last = $data['users'][$this->userId]['lastEnrolment'];
+        static::assertSame(['at', 'via', 'ip'], array_keys($last));
+        static::assertSame('login_setup', $last['via']);
+        static::assertSame('203.0.113.5', $last['ip']);
+        static::assertIsString($last['at']);
+        static::assertTrue($data['users'][$this->userId]['configured']);
+        static::assertNull($data['users'][$other['id']]['lastEnrolment']);
     }
 
     public function testUsersStatusBulk(): void

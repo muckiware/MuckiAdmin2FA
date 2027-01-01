@@ -13,6 +13,8 @@ namespace MuckiAdmin2FA\tests\Integration;
 
 use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables;
+use MuckiAdmin2FA\Migration\Migration1798801200EnrolmentAudit;
+use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
 use MuckiAdmin2FA\MuckiAdmin2FA;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
@@ -38,6 +40,8 @@ final class UninstallTest extends TestCase
     protected function tearDown(): void
     {
         (new Migration1798714800CreateTables())->update($this->connection);
+        (new Migration1798801200EnrolmentAudit())->update($this->connection);
+        (new Migration1798801260EnrolmentMailTemplate())->update($this->connection);
     }
 
     public function testUninstallDropsTables(): void
@@ -47,6 +51,7 @@ final class UninstallTest extends TestCase
         foreach (Migration1798714800CreateTables::TABLES as $table) {
             static::assertFalse($this->tableExists($table), $table);
         }
+        static::assertSame(0, $this->mailTemplateTypeCount());
     }
 
     public function testUninstallKeepsTablesWithKeepUserData(): void
@@ -56,6 +61,7 @@ final class UninstallTest extends TestCase
         foreach (Migration1798714800CreateTables::TABLES as $table) {
             static::assertTrue($this->tableExists($table), $table);
         }
+        static::assertSame(1, $this->mailTemplateTypeCount());
     }
 
     private function uninstall(bool $keepUserData): void
@@ -70,6 +76,14 @@ final class UninstallTest extends TestCase
             $this->createMock(MigrationCollection::class),
             $keepUserData
         ));
+    }
+
+    private function mailTemplateTypeCount(): int
+    {
+        return (int) $this->connection->fetchOne(
+            'SELECT COUNT(*) FROM mail_template_type WHERE technical_name = :name',
+            ['name' => Migration1798801260EnrolmentMailTemplate::MAIL_TEMPLATE_TYPE]
+        );
     }
 
     private function tableExists(string $table): bool

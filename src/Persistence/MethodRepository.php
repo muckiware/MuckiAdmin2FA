@@ -12,7 +12,9 @@
 namespace MuckiAdmin2FA\Persistence;
 
 use Doctrine\DBAL\Connection;
+use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables as Schema;
+use MuckiAdmin2FA\Migration\Migration1798801200EnrolmentAudit as Audit;
 use MuckiAdmin2FA\Service\Clock;
 use Shopware\Core\Framework\Uuid\Uuid;
 
@@ -65,13 +67,21 @@ final class MethodRepository implements MethodStorage
         ]);
     }
 
-    public function confirm(string $methodId): void
+    public function confirm(string $methodId, EnrolmentContext $context): bool
     {
-        $this->connection->update(
-            Schema::TABLE_METHOD,
-            ['confirmed_at' => Time::toDb($this->clock->now())],
-            ['id' => Uuid::fromHexToBytes($methodId)]
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_METHOD . '` SET `confirmed_at` = :now, `confirmed_ip` = :ip,'
+            . ' `confirmed_user_agent` = :userAgent, `confirmed_via` = :via WHERE `id` = :id AND `confirmed_at` IS NULL',
+            [
+                'now' => Time::toDb($this->clock->now()),
+                'ip' => $context->ip === null ? null : mb_substr($context->ip, 0, Audit::IP_MAX_LENGTH),
+                'userAgent' => $context->userAgent === null ? null : mb_substr($context->userAgent, 0, EnrolmentContext::USER_AGENT_MAX_LENGTH),
+                'via' => $context->via,
+                'id' => Uuid::fromHexToBytes($methodId),
+            ]
         );
+
+        return $affected === 1;
     }
 
     public function markUsed(string $methodId, int $step): bool
@@ -129,6 +139,14 @@ final class MethodRepository implements MethodStorage
             $row['last_used_step'] === null ? null : (int) $row['last_used_step'],
             Time::fromDbOrNull($row['last_used_at']),
             Time::fromDb((string) $row['created_at']),
+            self::nullableString($row['confirmed_ip'] ?? null),
+            self::nullableString($row['confirmed_user_agent'] ?? null),
+            self::nullableString($row['confirmed_via'] ?? null),
         );
+    }
+
+    private static function nullableString(mixed $value): ?string
+    {
+        return $value === null ? null : (string) $value;
     }
 }

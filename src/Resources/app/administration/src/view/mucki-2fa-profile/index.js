@@ -12,6 +12,7 @@ import {
     formatDate,
     statusState,
 } from '../../helper/profile-status';
+import { enrolmentText } from '../../helper/enrolment';
 
 const { Mixin } = Shopware;
 
@@ -161,6 +162,15 @@ export default {
             return method?.type === 'totp'
                 ? this.$t('mucki-admin-2fa.login.method.totp')
                 : String(method?.type ?? '');
+        },
+
+        methodEnrolment(method) {
+            return enrolmentText(
+                this,
+                { at: method?.confirmedAt, via: method?.confirmedVia, ip: method?.confirmedIp },
+                'mucki-admin-2fa.profile.methods.enrolment',
+                'mucki-admin-2fa.profile.methods.enrolmentDateOnly',
+            );
         },
 
         dateOrNever(value) {

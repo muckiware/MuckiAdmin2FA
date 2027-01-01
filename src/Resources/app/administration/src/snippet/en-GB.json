@@ -2,7 +2,11 @@
     "mucki-admin-2fa": {
         "general": {
             "copy": "Copy",
-            "copied": "Copied"
+            "copied": "Copied",
+            "via": {
+                "login_setup": "login setup",
+                "profile": "profile"
+            }
         },
         "login": {
             "headline": "Two-factor authentication",
@@ -90,7 +94,9 @@
                 "removeText": "Do you really want to remove the method “{name}”? Codes from this app will no longer be accepted.",
                 "removeLastText": "This is your last method. All recovery codes and all remembered devices will be removed as well.",
                 "removeLastOptional": "Afterwards your password alone is enough to log in again.",
-                "removeLastRequired": "Two-factor authentication is mandatory for your account. You will have to set it up again at your next login."
+                "removeLastRequired": "Two-factor authentication is mandatory for your account. You will have to set it up again at your next login.",
+                "enrolment": "Set up on {date} via {via} from IP {ip}",
+                "enrolmentDateOnly": "Set up on {date}"
             },
             "recovery": {
                 "cardTitle": "Recovery codes",
@@ -174,7 +180,10 @@
             "errorAdminTarget": "Only an administrator may change the two-factor authentication of an administrator.",
             "errorNotFound": "The user was not found.",
             "errorForbidden": "You do not have the permission for this action.",
-            "errorGeneral": "The action failed. Please try again."
+            "errorVerification": "This action needs a confirmation with your password. Please try again.",
+            "errorGeneral": "The action failed. Please try again.",
+            "lastEnrolment": "Last set up: {date}, {via}, IP {ip}",
+            "lastEnrolmentDateOnly": "Last set up: {date}"
         }
     },
     "sw-privileges": {

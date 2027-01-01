@@ -173,6 +173,22 @@ final class TwoFactorGrantTest extends TestCase
         static::assertArrayNotHasKey('mucki_2fa_device', $next, 'extras must not leak into the next response');
     }
 
+    public function testDisablingRememberDeviceRevokesExistingDeviceTokens(): void
+    {
+        $this->addConfirmedTotp();
+        [$status, $data] = $this->secondFactor($this->challenge(), 'totp', $this->currentTotp(), '1');
+        static::assertSame(200, $status, (string) json_encode($data));
+        $device = $data['mucki_2fa_device'] ?? null;
+        static::assertIsString($device);
+
+        $this->setConfig('optional', 0);
+
+        [$status, $next] = $this->passwordLogin(self::PASSWORD, ['mucki_2fa_device' => $device]);
+        static::assertSame(401, $status, (string) json_encode($next));
+        static::assertSame('mucki_2fa_required', $next['error'] ?? null);
+        static::assertArrayNotHasKey('access_token', $next);
+    }
+
     public function testSetupPurposeReturnsRecoveryCodes(): void
     {
         $this->setConfig('required', 30, 0);
@@ -198,8 +214,7 @@ final class TwoFactorGrantTest extends TestCase
         $challenge = $this->challenge();
         $this->userStates()->lockUntil($this->userId, new \DateTimeImmutable('+10 minutes', new \DateTimeZone('UTC')));
 
-        $browser = $this->getBrowser(false);
-        $browser->request('POST', '/api/oauth/token', [
+        $response = $this->tokenResponse([
             'client_id' => 'administration',
             'grant_type' => 'mucki_2fa',
             'challenge' => $challenge,
@@ -207,7 +222,6 @@ final class TwoFactorGrantTest extends TestCase
             'code' => $this->currentTotp(),
             'remember_device' => '0',
         ]);
-        $response = $browser->getResponse();
         $data = json_decode((string) $response->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         static::assertIsArray($data);
 

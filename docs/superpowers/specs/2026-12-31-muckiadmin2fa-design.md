@@ -23,7 +23,7 @@ Ziel ist doppelt:
 
 **Nicht-Ziele**
 - Keine 2FA für Integrationen (`client_credentials`). Diese haben keinen Benutzer, eine 2FA würde Schnittstellen brechen.
-- Keine 2FA für SSO-Logins (`Framework/Sso`, `ShopwareGrantType`/Auth-Code). Dort ist der Identity-Provider für MFA zuständig. Dasselbe gilt für fremde Grants externer Identity-Provider, z. B. `heptacom_admin_open_auth_one_time_token` aus `heptacom/shopware-platform-admin-open-auth`, das in muckidrive im Einsatz ist (Claude's call). Das Plugin ersetzt ausschließlich den Grant `password`.
+- Keine 2FA für SSO-Logins (`Framework/Sso`, `ShopwareGrantType`). Der Auth-Code-Grant (6.7, MCP/Public Clients) ist kein SSO, er ist über das Approve abgedeckt (siehe §4). Dort ist der Identity-Provider für MFA zuständig. Dasselbe gilt für fremde Grants externer Identity-Provider, z. B. `heptacom_admin_open_auth_one_time_token` aus `heptacom/shopware-platform-admin-open-auth`, das in muckidrive im Einsatz ist (Claude's call). Das Plugin ersetzt ausschließlich den Grant `password`.
 - Keine erneute Abfrage bei Token-Refresh (`refresh_token`-Grant). Der zweite Faktor gilt pro Passwort-Anmeldung.
 - Keine 2FA für Storefront-Kunden.
 - Kein SMS-Versand.
@@ -46,7 +46,7 @@ Ziel ist doppelt:
   - `ShopwarePasswordGrantType` ist `@internal` und erweitert `League\OAuth2\Server\Grant\PasswordGrant`.
 - **OAuth-Authorize** (`/api/oauth/authorize`, Approve per POST) verlangt bereits ein gültiges Admin-Token. Es ist damit über den Login abgedeckt.
 - **Static-Plugin:** Abhängigkeiten werden auf Projektebene per `composer require` installiert (siehe bestehende Mucki-Plugins).
-- **Konventionen:** LightsOn-PHP-Standards (strict_types, final, readonly, ≤30 Zeilen/Methode, ≤4 Parameter). Namespace `MuckiAdmin2FA\`, Composer-Name `muckiware/admin-2fa-plugin`, `require`: nur `shopware/core: ~6.6.0 || ~6.7.0` und `php: >=8.3 <8.6`; `suggest`: `shopware/administration` oder `muckiware/master` (siehe §5.13, entschieden vom User).
+- **Konventionen:** LightsOn-PHP-Standards (strict_types, final, readonly, ≤30 Zeilen/Methode, ≤4 Parameter). Namespace `MuckiAdmin2FA\`, Composer-Name `muckiware/admin-2fa-plugin`, `require`: `shopware/core: ~6.6.0 || ~6.7.0`, `php: ~8.3.0 || ~8.4.0 || ~8.5.0`, `ext-sodium` und die Bibliotheken für TOTP/QR (`spomky-labs/otphp: ^11.4`, `bacon/bacon-qr-code: ^3.0`, `paragonie/constant_time_encoding: ^2.6 || ^3.0`; `otphp` ab 11.4, weil `withLabel()`/`withIssuer()` erst dort existieren, geprüft in Task 14: löst in sw66/6.6.10.5 und sw67/6.7.17 auf 11.6.2 auf); keine Abhängigkeit auf eine Administration; `suggest`: `shopware/administration` oder `muckiware/master` (siehe §5.13, entschieden vom User).
 - **Bekannte 6.7-Fallen im Admin:**
   - `:help-text` nicht in `sw-modal` verwenden.
   - `sw-textarea-field` nur mit `update:modelValue` nutzen.
@@ -110,8 +110,10 @@ Die Plugin-Konfiguration (`config.xml`) enthält:
   - Die Frist läuft je User ab dem ersten Login nach Aktivierung der Pflicht. Der Zeitpunkt wird pro User gespeichert.
   - Während der Frist erscheint ein Hinweis mit Link zur Einrichtung.
   - Nach Ablauf führt der Login zwingend durch die Einrichtung (`setupRequired: true` in der Challenge-Antwort). Die Einrichtung läuft dabei mit der Challenge als Berechtigung, ein Token gibt es erst nach erfolgreicher Einrichtung und Bestätigung.
-- `rememberDeviceDays`: int, Default 30, 0 = aus.
+  - **Restrisiko der Setup-Challenge:** Wer das Passwort eines Users kennt, der noch keine Methode hat (Frist abgelaufen oder Reset), kann über die Setup-Challenge eine eigene Methode einrichten und sich damit anmelden. Das lässt sich ohne zweiten Kanal nicht verhindern. **Gegenmaßnahme (Entscheidung des Users):** Jede neu bestätigte Methode, ob über die Setup-Challenge beim Login (`login_setup`) oder im Profil (`profile`), wird mit Zeitpunkt, IP (`Request::getClientIp()`, berücksichtigt Trusted Proxies), User-Agent und Weg an der Methode gespeichert (§5.5), als `method_enrolled` geloggt (§5.10) und dem User per Mail gemeldet (Vorlage `mucki_admin_2fa.method_enrolled`, de/en, direkt über den Core-`MailService` ohne Flow, an die E-Mail des Users, Sprache nach seiner Admin-Locale, Rückfall Systemsprache). Die Mail sagt „Warst Du das nicht? Wende Dich sofort an Deinen Administrator und ändere Dein Passwort.“ Sie enthält weder Secret noch Codes. Die Übergabe an den Mailer läuft beim Login erst nach der Token-Ausgabe, im Profil nach der Bestätigung (Shopware routet `SendEmailMessage` per Default `async`, verschickt wird also vom Message-Worker); Fehler werden geschluckt und ohne personenbezogene Daten (nur User-ID) geloggt, User ohne E-Mail werden übersprungen. Das Audit erscheint im Profil je Methode und in der Benutzerverwaltung (§5.8). Der Angriff wird so nicht verhindert, aber sichtbar.
+- `rememberDeviceDays`: int, Default 30, 0 = aus. 0 schaltet auch bereits gemerkte Geräte ab; ein verkürzter Wert gilt auch für bestehende Tokens (Alter ab `created_at`, zusätzlich zum gespeicherten `expires_at`).
 - `enabledMethods`: Mehrfachauswahl totp/email/webauthn, Default alle.
+- `notifyOnEnrolment`: bool, Default `true`. Schaltet nur die Mail bei einer neuen Methode ab; Audit-Spalten und Log-Zeile werden immer geschrieben.
 - **Frist nur einmal pro User (Claude's call):** `grace_started_at` wird beim ersten Login nach Aktivierung der Pflicht gesetzt und danach nie zurückgesetzt, auch nicht, wenn die Richtlinie umgeschaltet wird oder ein Reset passiert. Nach einem Reset bei aktiver Pflicht, deren Frist schon abgelaufen ist, muss der User beim nächsten Login sofort einrichten (`setupRequired`). Ein Reset schaltet also nie einen Zeitraum frei, in dem nur das Passwort reicht.
 - **Methoden abschalten (Claude's call):** Eine Methode aus `enabledMethods` zu entfernen verhindert nur, dass sie neu eingerichtet wird. Bereits eingerichtete Methoden bleiben für den Login gültig. Damit sperrt das Abschalten niemanden aus, und es öffnet auch keinen Login nur mit Passwort. Die Config weist darauf hin.
 - **Service-Konten (entschieden vom User):** Ein Admin-User kann als „Von der 2FA-Pflicht befreit (Service-Konto)“ markiert werden, für Skripte, CI oder Tools, die sich per Password-Grant anmelden. Das Flag liegt in `mucki_admin_2fa_user_state` (`exempt`, `exempt_by`, `exempt_at`). Für befreite User verlangt der Password-Grant nie einen zweiten Faktor, auch nicht, wenn sie selbst Methoden eingerichtet haben. Setzen und Entfernen geht nur mit dem ACL-Recht `mucki_admin_2fa.exempt` und wird protokolliert. Ein User kann sich nicht selbst befreien. Für Users mit `admin=true` gilt dieselbe Rangfolge wie beim Reset.
@@ -143,16 +145,16 @@ Die Plugin-Konfiguration (`config.xml`) enthält:
 ### 5.5 Datenhaltung
 
 Eigene Entities/Tabellen per Migration:
-- `mucki_admin_2fa_method`: `user_id`, `type`, `name`, `secret` bzw. Credential-Daten (verschlüsselt), `last_used_at`, `created_at`.
+- `mucki_admin_2fa_method`: `user_id`, `type`, `name`, `secret` bzw. Credential-Daten (verschlüsselt), `last_used_at`, `created_at`, dazu das Einrichtungs-Audit `confirmed_at`, `confirmed_ip` (VARCHAR(45)), `confirmed_user_agent` (VARCHAR(255), gekürzt), `confirmed_via` (`login_setup` | `profile`). Die Audit-Spalten kommen per eigener, idempotenter Migration und werden im selben bedingten UPDATE wie `confirmed_at` gesetzt (`WHERE confirmed_at IS NULL`). Sie werden mit der Methode bzw. dem User gelöscht (Entfernen, Reset, `ON DELETE CASCADE`).
 - `mucki_admin_2fa_recovery_code`: `user_id`, `hash`, `used_at`.
 - `mucki_admin_2fa_trusted_device`: `user_id`, `token_hash`, `user_agent`, `expires_at`.
 - `mucki_admin_2fa_challenge`: Challenge-ID, `user_id`, `expires_at`, `attempts`, optional E-Mail-Code-Hash und WebAuthn-Challenge.
-- `mucki_admin_2fa_user_state`: `user_id`, `policy_notified_at`/`grace_started_at`, `preferred_method`.
+- `mucki_admin_2fa_user_state`: `user_id`, `grace_started_at`, `preferred_method` (plus Exempt- und Lockout-Felder). `policy_notified_at` war vorgesehen, wird nicht gebraucht und gibt es in der Migration nicht.
 
 Für alle Tabellen gilt:
 - Fremdschlüssel auf `user` mit `ON DELETE CASCADE`.
 - Die Verschlüsselung der Secrets nutzt `sodium` (secretbox) mit einem Schlüssel, der aus `APP_SECRET` abgeleitet wird. Dokumentiert ist: Wird `APP_SECRET` geändert, sind die TOTP-Secrets ungültig und die User müssen per Reset neu einrichten.
-- Beim Deinstallieren ohne „Daten behalten“ werden die Tabellen gelöscht.
+- Beim Deinstallieren ohne „Daten behalten“ werden die Tabellen, der Mail-Template-Typ `mucki_admin_2fa.method_enrolled` und seine Vorlagen gelöscht; mit „Daten behalten“ bleibt alles.
 
 ### 5.6 Gerät merken
 
@@ -187,8 +189,9 @@ Für alle Tabellen gilt:
 
 - Routen unter `/api/_action/mucki-admin-2fa/...` für Einrichtung, Bestätigung, Entfernen, Recovery-Neuerzeugung, Gerätewiderruf und Reset.
 - Alle sind ACL-geschützt.
-- `GET /users/status?ids[]=…` liefert `{users: {<userId>: {configured, exempt, inGrace}}}`.
-- Die Eigenverwaltung erfordert ein `user-verified`-Token. Der Reset erfordert `mucki_admin_2fa.reset`.
+- `GET /users/status?ids[]=…` liefert `{users: {<userId>: {configured, exempt, inGrace, lastEnrolment?}}}`. `lastEnrolment` (`{at, via, ip}` der zuletzt bestätigten Methode oder `null`) kommt nur, wenn der Aufrufer das Recht `mucki_admin_2fa.reset` hat, weil die IP anderer Admins sensibel ist; sonst fehlt der Schlüssel. Die Benutzerdetail-Karte zeigt daraus „Zuletzt eingerichtet: {Datum}, {Weg}, IP {ip}“.
+- `GET /me` liefert je Methode zusätzlich `confirmedAt`, `confirmedVia`, `confirmedIp` (eigene Daten; der User-Agent wird nicht ausgeliefert). Das Profil zeigt „Eingerichtet am {Datum} über {Login-Einrichtung|Profil} von IP {ip}“.
+- Die Eigenverwaltung erfordert ein `user-verified`-Token. Der Reset erfordert `mucki_admin_2fa.reset`. **Reset und Service-Konto-Flag (setzen/entfernen) in der Benutzerverwaltung verlangen zusätzlich ein `user-verified`-Token** (Entscheidung des Users, wie der Core beim Bearbeiten von Benutzern). Die Prüfung läuft als Erstes, vor Ziel-Lookup und Rangfolge-Prüfung (ACL 403 kommt davor durch den Core), damit keine Ziel-Informationen vor der Bestätigung preisgegeben werden; Fehler `403 MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED`. `/users/status` (lesend) bleibt ohne. Die CLI-Befehle bleiben unverändert (Shell-Zugriff = Vertrauen). UI: Bestätigungsdialog schließt, danach öffnet `sw-verify-user-modal` (nie zwei Modals gleichzeitig); „Befreiung aufheben“ verifiziert direkt.
 - Die Einrichtung im Pflicht-Login (vor Token-Ausgabe) läuft über `auth_required=false`-Routen, die ausschließlich eine gültige Challenge akzeptieren.
 
 ### 5.9 Konsole
@@ -204,9 +207,10 @@ Das Logging folgt der Konvention aus `MuckiLogPlugin/CLAUDE.md` und den übrigen
 - **Context-Konstante:** `MuckiAdmin2FA\Core\Defaults::DEFAULT_LOGGER_CONFIG = ['muwa', 'admin2fa']` wird bei **jedem** Log-Aufruf als Context übergeben, etwa `$this->logger->warning('…', Defaults::DEFAULT_LOGGER_CONFIG)`. Damit schreibt MuckiLog nach `var/log/admin2fa.muwa.log`, und die Datei erscheint im MuckiLog-Log-Viewer.
 - **Kein assoziativer Context:** MuckiLog wertet den Context nur über die numerischen Indizes 0–2 aus. Zusätzliche Schlüssel wie `userId` würden ignoriert oder die Zuordnung brechen. Details (Benutzername bzw. User-ID, Methode, IP, Ergebnis, Auslöser) gehören deshalb **in den Meldungstext**, in einem einheitlichen Format. Ein kleiner Formatter-Helfer sorgt dafür.
 - **Level:**
-  - `info`: Einrichtung und Entfernung von Methoden, erfolgreicher zweiter Faktor, Gerät gemerkt.
+  - `info`: Einrichtung und Entfernung von Methoden (`method_enrolled` mit User-ID, Methode, Weg und IP), erfolgreicher zweiter Faktor, Gerät gemerkt, Einrichtungs-Mail übergeben bzw. übersprungen (`enrolment_mail_sent`, `enrolment_mail_skipped`). `enrolment_mail_sent` heißt „an den Mailer übergeben bzw. in die Queue eingereiht“, nicht „zugestellt“: `SendEmailMessage` ist per Default `async` geroutet, Zustellfehler sieht nur der Worker.
+  - `method_added` vs. `method_enrolled`: `method_added` wird direkt beim Bestätigen geschrieben (Login-Setup in `TwoFactorCompletion` mit Request-IP, Profil im Manager ohne IP), immer ohne Weg, und ist das fachliche Ereignis „Methode hinzugefügt“; `method_enrolled` ist die Audit-Zeile des Notifiers für jede neu bestätigte Methode (Login-Setup und Profil), gebildet aus der gespeicherten Zeile mit Weg und IP, und wird auch bei abgeschalteter Mail geschrieben.
   - `warning`: fehlgeschlagener zweiter Faktor, Recovery-Code genutzt, Reset (UI/CLI, mit Auslöser), Service-Konto-Flag gesetzt oder entfernt, Challenge wegen zu vieler Fehlversuche verworfen.
-  - `error`: technische Fehler, etwa ein Secret, das sich nicht entschlüsseln lässt, oder ein fehlgeschlagener Mailversand.
+  - `error`: technische Fehler, etwa ein Secret, das sich nicht entschlüsseln lässt, oder ein fehlgeschlagener Mailversand (`enrolment_mail_failed` nur mit User-ID und Grund bzw. Exception-Klasse, ohne E-Mail-Adresse).
   - MuckiLog bildet `alert` auf WARNING und `notice` auf INFO ab. Diese beiden Level werden deshalb nicht verwendet.
 - **Niemals loggen:** TOTP-Secrets, Codes (TOTP, E-Mail, Recovery), Device-Tokens, Challenge-Tokens, Passwörter und WebAuthn-Rohdaten. Hintergrund: Logs sind im Admin für jeden mit `muwa_log_viewer:read` lesbar.
 - **Fehler im Logging:** Logging darf den Login nie abbrechen. Ist MuckiLog nicht installiert, landen die Einträge über den normalen Monolog-Logger im Standard-Log. Ist MuckiLog installiert, aber deaktiviert, wird nichts geschrieben. Das ist bekanntes MuckiLog-Verhalten und wird in der README erwähnt.
@@ -242,10 +246,10 @@ Ein gemeinsames Design, geliefert in drei Stufen. Jede Stufe ist einzeln nutzbar
 |---|---|---|---|
 | Grant-Registrierung | `ApiAuthenticationListener::setupOAuth` (`kernel.request`, Prio 128) erzeugt die Grants inline per `enableGrantType` | gleicher Listener, Grants über `GrantTypeFactory` | Das Ersetzen des `password`-Grants über einen eigenen Subscriber mit Prio < 128 funktioniert in beiden Versionen gleich. |
 | Password-Grant | `League\…\PasswordGrant` direkt | `ShopwarePasswordGrantType` (ruft zusätzlich `UserService::removeExternalToken`) | Der eigene Grant erweitert `PasswordGrant`. Nur unter 6.7, also wenn `Shopware\Core\Framework\Sso\UserService\UserService` existiert, ruft er zusätzlich `removeExternalToken` auf. Dafür gibt es einen versionsabhängigen Adapter. |
-| SSO / Auth-Code-Grant | gibt es nicht | vorhanden | Die Ausnahme aus §2 betrifft nur 6.7. |
+| SSO (`Framework/Sso`) | gibt es nicht | vorhanden | Die Ausnahme aus §2 betrifft nur 6.7. Der Auth-Code-Grant ist kein SSO, siehe Approve-Absatz. |
 | `league/oauth2-server` | 8.5 | 9.5 | Überschriebene Methoden müssen mit beiden Signaturen kompatibel sein, also Parametertypen nicht enger und Rückgabetypen nur hinzufügen, wo die Basis keine hat. Abgesichert wird das durch die CI-Matrix. |
 | `ClientRepository` / `ScopeRepository` | `administration` nur für `password`/`refresh_token`, `write` nur bei `password` | dasselbe (+ `authorization_code`) | Die Fallen aus §5.12 gelten für beide Versionen. |
-| Symfony | 7.2 | 7.4 | Abhängigkeiten (`otphp`, `webauthn-lib`, QR-Bibliothek) werden so gewählt, dass sie mit beiden Versionen auflösbar sind. |
+| Symfony | 7.2 | 7.4 | Abhängigkeiten (`otphp`, `webauthn-lib`, QR-Bibliothek) werden so gewählt, dass sie mit beiden Versionen auflösbar sind. Stufe 1: `spomky-labs/otphp ^11.4` (nicht ^11.3: `withLabel()`/`withIssuer()` gibt es erst ab 11.4) und `bacon/bacon-qr-code ^3.0`, beide in 6.6.10.5 und 6.7.17 auflösbar (Task 14). |
 | Admin | Vue 3 (Compat), ältere `sw-*`-Komponenten | Vue 3, Meteor-Komponenten, teils andere Twig-Blöcke | Pro Shopware-Version wird ein eigenes Admin-Bundle gebaut, oder der Code bleibt auf Komponenten und Blöcke beschränkt, die es in beiden Versionen gibt. Was davon, entscheidet der Builder nach einem Spike. Die Overrides von Login, Profil und Benutzerdetail werden in beiden Versionen geprüft. |
 
 **Administration: Shopware-Admin ODER `muckiware/master` (entschieden vom User, Weg 1):**

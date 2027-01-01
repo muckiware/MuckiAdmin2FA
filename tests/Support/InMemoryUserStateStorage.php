@@ -27,6 +27,9 @@ final class InMemoryUserStateStorage implements UserStateStorage
         return $this->states[$userId] ?? UserState::default($userId);
     }
 
+    /**
+     * Test helper to seed a state; deliberately not part of UserStateStorage.
+     */
     public function save(UserState $state): void
     {
         $this->states[$state->userId] = $state;
