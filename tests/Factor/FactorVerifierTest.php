@@ -193,6 +193,11 @@ final class FactorVerifierTest extends TestCase
                 return $this->inner->markUsed($methodId, $step);
             }
 
+            public function markUsedAt(string $methodId, \DateTimeImmutable $at): void
+            {
+                $this->inner->markUsedAt($methodId, $at);
+            }
+
             public function insert(MethodRecord $m): void
             {
                 $this->inner->insert($m);

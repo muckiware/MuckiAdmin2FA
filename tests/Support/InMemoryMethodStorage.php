@@ -132,6 +132,13 @@ final class InMemoryMethodStorage implements MethodStorage
         return true;
     }
 
+    public function markUsedAt(string $methodId, \DateTimeImmutable $at): void
+    {
+        if (isset($this->rows[$methodId])) {
+            $this->replace($methodId, ['lastUsedAt' => $at]);
+        }
+    }
+
     /**
      * @param array<string, mixed> $changes
      */

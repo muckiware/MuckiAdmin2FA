@@ -40,6 +40,10 @@ enum AuditEvent: string
     case EmailCodeFailed = 'email_code_failed';
     case EmailMethodInvalidated = 'email_method_invalidated';
     case EmailChangeMailFailed = 'email_change_mail_failed';
+    case PasskeyLogin = 'passkey_login';
+    case PasskeyLoginFailed = 'passkey_login_failed';
+    case PasskeyCounterMismatch = 'passkey_counter_mismatch';
+    case PasskeyVerified = 'passkey_verified';
 
     /**
      * PSR-3 level method name.
@@ -56,7 +60,9 @@ enum AuditEvent: string
             self::EnrolmentMailSent,
             self::EnrolmentMailSkipped,
             self::EmailCodeSent,
-            self::EmailMethodInvalidated => 'info',
+            self::EmailMethodInvalidated,
+            self::PasskeyLogin,
+            self::PasskeyVerified => 'info',
             self::FactorFailed,
             self::ChallengeExhausted,
             self::UserLockedOut,
@@ -65,12 +71,14 @@ enum AuditEvent: string
             self::Reset,
             self::ExemptChanged,
             self::EmailCodeThrottled,
-            self::EmailDeliveryDisabled => 'warning',
+            self::EmailDeliveryDisabled,
+            self::PasskeyLoginFailed => 'warning',
             self::SecretUndecryptable,
             self::TechnicalError,
             self::EnrolmentMailFailed,
             self::EmailCodeFailed,
-            self::EmailChangeMailFailed => 'error',
+            self::EmailChangeMailFailed,
+            self::PasskeyCounterMismatch => 'error',
         };
     }
 }

@@ -63,4 +63,9 @@ interface MethodStorage
      * @return bool true only if $step is newer than the stored last used step (atomic, replay guard)
      */
     public function markUsed(string $methodId, int $step): bool;
+
+    /**
+     * Sets last_used_at only (methods without a time step, e.g. passkeys).
+     */
+    public function markUsedAt(string $methodId, \DateTimeImmutable $at): void;
 }

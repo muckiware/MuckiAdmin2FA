@@ -42,6 +42,10 @@
             <file>tests/Email/UsableMethodsTest.php</file>
             <file>tests/Email/EmailCodeServiceTest.php</file>
             <file>tests/Email/EmailChangeNotifierTest.php</file>
+            <file>tests/Passkey/RelyingPartyTest.php</file>
+            <file>tests/Passkey/PasskeyAssertionTest.php</file>
+            <file>tests/Passkey/PasskeyAuthenticatorTest.php</file>
+            <file>tests/Passkey/LibraryCallTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

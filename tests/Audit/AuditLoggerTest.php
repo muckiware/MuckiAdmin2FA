@@ -60,15 +60,16 @@ final class AuditLoggerTest extends TestCase
             'FactorSucceeded' => 'factor_succeeded', 'DeviceRemembered' => 'device_remembered',
             'DeviceRevoked' => 'device_revoked', 'MethodEnrolled' => 'method_enrolled',
             'EnrolmentMailSent' => 'enrolment_mail_sent', 'EnrolmentMailSkipped' => 'enrolment_mail_skipped',
-            'EmailCodeSent' => 'email_code_sent', 'EmailMethodInvalidated' => 'email_method_invalidated'];
+            'EmailCodeSent' => 'email_code_sent', 'EmailMethodInvalidated' => 'email_method_invalidated',
+            'PasskeyLogin' => 'passkey_login', 'PasskeyVerified' => 'passkey_verified'];
         $warning = ['FactorFailed' => 'factor_failed', 'ChallengeExhausted' => 'challenge_exhausted',
             'UserLockedOut' => 'user_locked_out', 'RecoveryCodeUsed' => 'recovery_code_used',
             'RecoveryCodesRegenerated' => 'recovery_codes_regenerated', 'Reset' => 'reset',
             'ExemptChanged' => 'exempt_changed', 'EmailCodeThrottled' => 'email_code_throttled',
-            'EmailDeliveryDisabled' => 'email_delivery_disabled'];
+            'EmailDeliveryDisabled' => 'email_delivery_disabled', 'PasskeyLoginFailed' => 'passkey_login_failed'];
         $error = ['SecretUndecryptable' => 'secret_undecryptable', 'TechnicalError' => 'technical_error',
             'EnrolmentMailFailed' => 'enrolment_mail_failed', 'EmailCodeFailed' => 'email_code_failed',
-            'EmailChangeMailFailed' => 'email_change_mail_failed'];
+            'EmailChangeMailFailed' => 'email_change_mail_failed', 'PasskeyCounterMismatch' => 'passkey_counter_mismatch'];
 
         foreach (['info' => $info, 'warning' => $warning, 'error' => $error] as $level => $cases) {
             foreach ($cases as $name => $value) {
@@ -93,8 +94,8 @@ final class AuditLoggerTest extends TestCase
 
     public function testAllCasesAreCovered(): void
     {
-        $this->assertCount(24, AuditEvent::cases());
-        $this->assertCount(24, iterator_to_array(self::levelProvider()));
+        $this->assertCount(28, AuditEvent::cases());
+        $this->assertCount(28, iterator_to_array(self::levelProvider()));
     }
 
     public function testLoggerExceptionIsSwallowed(): void

@@ -275,6 +275,24 @@
 
         <service id="MuckiAdmin2FA\Management\UserDirectory" alias="MuckiAdmin2FA\Management\DbalUserDirectory"/>
 
+        <service id="MuckiAdmin2FA\Passkey\RelyingPartyResolver">
+            <argument type="service" id="request_stack"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Passkey\LbuchsPasskeyVerifier">
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Passkey\PasskeyVerifier" alias="MuckiAdmin2FA\Passkey\LbuchsPasskeyVerifier"/>
+
+        <service id="MuckiAdmin2FA\Passkey\PasskeyAuthenticator">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\PasskeyRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Passkey\PasskeyVerifier"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
         <service id="MuckiAdmin2FA\Management\EnrolmentGate">
             <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
             <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>

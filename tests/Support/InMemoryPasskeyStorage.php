@@ -22,6 +22,12 @@ final class InMemoryPasskeyStorage implements PasskeyStorage
     /** @var array<string, PasskeyRecord> keyed by method id */
     public array $rows = [];
 
+    /** Simulates a conditional UPDATE that affects no row (parallel use, or MySQL reporting an unchanged row). */
+    public bool $failNextUpdate = false;
+
+    /** With failNextUpdate: the row was deleted by a parallel request (method removed). */
+    public bool $deleteOnFailedUpdate = false;
+
     public function insert(PasskeyRecord $p): void
     {
         if ($this->findByCredential($p->credentialId, $p->rpId) !== null) {
@@ -56,6 +62,14 @@ final class InMemoryPasskeyStorage implements PasskeyStorage
 
     public function updateUsage(string $methodId, int $previousCount, int $newCount, \DateTimeImmutable $at): bool
     {
+        if ($this->failNextUpdate) {
+            $this->failNextUpdate = false;
+            if ($this->deleteOnFailedUpdate) {
+                unset($this->rows[$methodId]);
+            }
+
+            return false;
+        }
         $r = $this->rows[$methodId] ?? null;
         if ($r === null || $r->signCount !== $previousCount) {
             return false;

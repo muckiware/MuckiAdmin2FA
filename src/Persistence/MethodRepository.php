@@ -109,6 +109,14 @@ final class MethodRepository implements MethodStorage
         return $affected === 1;
     }
 
+    public function markUsedAt(string $methodId, \DateTimeImmutable $at): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_METHOD . '` SET `last_used_at` = :at WHERE `id` = :id',
+            ['at' => Time::toDb($at), 'id' => Uuid::fromHexToBytes($methodId)]
+        );
+    }
+
     public function delete(string $userId, string $methodId): void
     {
         $this->connection->delete(
