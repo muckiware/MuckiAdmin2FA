@@ -14,6 +14,7 @@ import MuckiAdmin2faApiService from './service/mucki-admin-2fa.api.service';
 import installTokenRequestInterceptor from './init/token-request-interceptor';
 import loginStep from './component/mucki-2fa-login-step';
 import totpSetup from './component/mucki-2fa-totp-setup';
+import emailSetup from './component/mucki-2fa-email-setup';
 import recoveryCodes from './component/mucki-2fa-recovery-codes';
 import loginOverride from './extension/sw-login-login';
 import inactivityLoginOverride from './extension/sw-inactivity-login';
@@ -38,6 +39,7 @@ function registerServices() {
 function registerComponents() {
     Shopware.Component.register('mucki-2fa-login-step', loginStep);
     Shopware.Component.register('mucki-2fa-totp-setup', totpSetup);
+    Shopware.Component.register('mucki-2fa-email-setup', emailSetup);
     Shopware.Component.register('mucki-2fa-recovery-codes', recoveryCodes);
     Shopware.Component.override('sw-login-login', loginOverride);
     Shopware.Component.override('sw-inactivity-login', inactivityLoginOverride);

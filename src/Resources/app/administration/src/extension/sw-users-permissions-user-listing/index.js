@@ -1,6 +1,7 @@
 import template from './sw-users-permissions-user-listing.html.twig';
 import './sw-users-permissions-user-listing.scss';
 import { pageIds, statusMap, userState } from '../../helper/user-status';
+import methodTypeLabel from '../../helper/method-type';
 
 /**
  * 2FA badge next to the user name in the user listing (block sw_settings_user_list_column_username_content).
@@ -63,6 +64,18 @@ export default {
             const state = this.muckiAdmin2faState(item);
 
             return state ? this.$t(`mucki-admin-2fa.userAdmin.badge.${state}${suffix}`) : '';
+        },
+
+        /**
+         * Tooltip: state text plus the labels of the usable method types, e.g. "… (Authenticator-App, E-Mail-Code)".
+         */
+        muckiAdmin2faBadgeTitle(item) {
+            const title = this.muckiAdmin2faBadgeText(item, 'Title');
+            const id = typeof item?.id === 'string' ? item.id.toLowerCase() : '';
+            const types = Array.isArray(this.muckiAdmin2faStatus[id]?.types) ? this.muckiAdmin2faStatus[id].types : [];
+            const labels = types.map((type) => methodTypeLabel(this, type));
+
+            return labels.length > 0 ? `${title} (${labels.join(', ')})` : title;
         },
     },
 };

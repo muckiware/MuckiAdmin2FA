@@ -40,9 +40,23 @@ export default class MuckiAdmin2faApiService extends ApiService {
      * Answers {methodId, secret, uri, svg}.
      */
     startChallengeSetup(challenge) {
+        return this.postWithChallenge('challenge/totp', challenge);
+    }
+
+    /**
+     * Sends an e-mail code for the login or the forced setup challenge. Answers {resend_in, email_hint}.
+     */
+    sendChallengeEmail(challenge) {
+        return this.postWithChallenge('challenge/email', challenge);
+    }
+
+    /**
+     * POST without session; the challenge is the only permission.
+     */
+    postWithChallenge(path, challenge) {
         // fetch instead of the http client: its refresh interceptor would answer a 401 (dead challenge)
         // with a token refresh although there is no session yet.
-        const url = `${String(Shopware.Context.api.apiPath).replace(/\/+$/, '')}/${this.getApiBasePath()}/challenge/totp`;
+        const url = `${String(Shopware.Context.api.apiPath).replace(/\/+$/, '')}/${this.getApiBasePath()}/${path}`;
 
         return window.fetch(url, {
             method: 'POST',
@@ -83,6 +97,37 @@ export default class MuckiAdmin2faApiService extends ApiService {
     confirmTotp(methodId, code, verifiedToken = null) {
         return this.httpClient
             .post(`${this.getApiBasePath()}/me/totp/${methodId}/confirm`, { code: String(code ?? '') }, {
+                headers: this.verifiedHeaders(verifiedToken),
+            })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    /**
+     * Starts the e-mail setup in the profile and sends the first code. Answers {methodId, emailHint, resendIn}.
+     */
+    startEmail(verifiedToken = null) {
+        return this.httpClient
+            .post(`${this.getApiBasePath()}/me/email`, {}, { headers: this.verifiedHeaders(verifiedToken) })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    /**
+     * Sends a new code for the pending e-mail method. Answers {resendIn}.
+     */
+    resendEmail(methodId, verifiedToken = null) {
+        return this.httpClient
+            .post(`${this.getApiBasePath()}/me/email/${methodId}/resend`, {}, {
+                headers: this.verifiedHeaders(verifiedToken),
+            })
+            .then((response) => ApiService.handleResponse(response));
+    }
+
+    /**
+     * Answers {recoveryCodes} (codes for the first method, [] otherwise).
+     */
+    confirmEmail(methodId, code, verifiedToken = null) {
+        return this.httpClient
+            .post(`${this.getApiBasePath()}/me/email/${methodId}/confirm`, { code: String(code ?? '') }, {
                 headers: this.verifiedHeaders(verifiedToken),
             })
             .then((response) => ApiService.handleResponse(response));

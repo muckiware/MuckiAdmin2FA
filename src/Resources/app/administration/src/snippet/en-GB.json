@@ -6,6 +6,10 @@
             "via": {
                 "login_setup": "login setup",
                 "profile": "profile"
+            },
+            "methodType": {
+                "totp": "Authenticator app",
+                "email": "E-mail code"
             }
         },
         "login": {
@@ -23,7 +27,9 @@
             "buttonBackToLogin": "Back to login",
             "method": {
                 "totp": "Authenticator app",
-                "recovery": "Recovery code"
+                "recovery": "Recovery code",
+                "email": "Code by e-mail to {hint}",
+                "emailNoHint": "Code by e-mail"
             },
             "errorInvalidCode": "The code is invalid. Please try again.",
             "errorThrottled": "Too many attempts. Please wait a moment and try again.",
@@ -33,7 +39,13 @@
             "errorChallengeInvalid": "This login is no longer valid. Please log in again.",
             "errorGeneral": "An error occurred during login. Please try again.",
             "errorSetupFailed": "The setup could not be started. Please log in again.",
-            "noticeRelogin": "Please log in again. Your account requires a second factor."
+            "noticeRelogin": "Please log in again. Your account requires a second factor.",
+            "descriptionEmail": "Request a 6-digit code by e-mail to {hint}.",
+            "descriptionEmailSent": "We sent a 6-digit code to {hint}. It is valid for 10 minutes.",
+            "buttonUseEmail": "Use a code by e-mail",
+            "errorEmailFailed": "The code could not be sent. Use another method or a recovery code.",
+            "errorEmailThrottled": "A new code can only be requested after the waiting time.",
+            "errorEmailExhausted": "No further codes can be sent for this login. Please log in again."
         },
         "totpSetup": {
             "description": "Two-factor authentication is mandatory for your account. Scan the QR code with an authenticator app or enter the key manually. Then confirm with the 6-digit code shown.",
@@ -93,10 +105,12 @@
                 "removeTitle": "Remove method",
                 "removeText": "Do you really want to remove the method “{name}”? Codes from this app will no longer be accepted.",
                 "removeLastText": "This is your last method. All recovery codes and all remembered devices will be removed as well.",
+                "removeLastUsableText": "This is your last usable method. The disabled e-mail method only counts again after a new confirmation.",
                 "removeLastOptional": "Afterwards your password alone is enough to log in again.",
                 "removeLastRequired": "Two-factor authentication is mandatory for your account. You will have to set it up again at your next login.",
                 "enrolment": "Set up on {date} via {via} from IP {ip}",
-                "enrolmentDateOnly": "Set up on {date}"
+                "enrolmentDateOnly": "Set up on {date}",
+                "removeTextEmail": "Do you really want to remove the method \"{name}\"? Codes by e-mail will no longer be accepted."
             },
             "recovery": {
                 "cardTitle": "Recovery codes",
@@ -118,6 +132,22 @@
                 "empty": "No devices are remembered.",
                 "buttonRevoke": "Revoke",
                 "notificationRevoked": "The device has been revoked. A code will be requested there again at the next login."
+            },
+            "email": {
+                "defaultName": "E-mail code",
+                "buttonAdd": "Add e-mail code",
+                "addTitle": "Add e-mail code",
+                "reconfirmTitle": "Confirm e-mail address again",
+                "buttonReconfirm": "Confirm again",
+                "unusable": "disabled – address changed",
+                "address": "Code to {hint}",
+                "notificationAdded": "The e-mail code was added as a method.",
+                "errorThrottled": "A new code can only be requested after the waiting time.",
+                "errorThrottledStart": "A code was sent only just now. Please try again in {seconds} s.",
+                "errorExhausted": "No further codes can be sent. Please cancel and start the setup again.",
+                "errorFailed": "The code could not be sent. Please try again later.",
+                "errorExpired": "The setup has expired. Please cancel and start it again.",
+                "errorNotAllowed": "The e-mail code cannot be set up for your account at the moment."
             }
         },
         "hint": {
@@ -183,7 +213,19 @@
             "errorVerification": "This action needs a confirmation with your password. Please try again.",
             "errorGeneral": "The action failed. Please try again.",
             "lastEnrolment": "Last set up: {date}, {via}, IP {ip}",
-            "lastEnrolmentDateOnly": "Last set up: {date}"
+            "lastEnrolmentDateOnly": "Last set up: {date}",
+            "methodTypes": "Methods: {types}"
+        },
+        "email": {
+            "buttonSend": "Send code",
+            "buttonResend": "Send code again",
+            "resendIn": "again in {seconds} s",
+            "sent": "The code was sent to {hint}. It is valid for 10 minutes."
+        },
+        "emailSetup": {
+            "description": "Two-factor authentication is mandatory for your account. Request a code by e-mail to {hint} and use it to confirm the address as your second factor.",
+            "descriptionProfile": "Confirm the address as your second factor with a code sent by e-mail to {hint}.",
+            "unknownAddress": "your e-mail address"
         }
     },
     "sw-privileges": {

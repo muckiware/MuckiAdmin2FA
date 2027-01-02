@@ -2,6 +2,7 @@ import template from './mucki-2fa-profile.html.twig';
 import './mucki-2fa-profile.scss';
 import ensureSnippets from '../../snippet';
 import {
+    METHOD_EMAIL,
     POLICY_OFF,
     POLICY_REQUIRED,
     STATE_ACTIVE,
@@ -9,15 +10,23 @@ import {
     STATE_GRACE,
     STATE_SETUP_REQUIRED,
     apiErrorCode,
+    emailMethodOf,
+    emailSetupAllowed,
     formatDate,
+    isMethodUsable,
     statusState,
 } from '../../helper/profile-status';
 import { enrolmentText } from '../../helper/enrolment';
+import { classifyEmailSendError } from '../../helper/two-factor-response';
+import methodTypeLabel from '../../helper/method-type';
 
 const { Mixin } = Shopware;
 
 const CODE_INVALID_CODE = 'MUCKI_ADMIN_2FA__INVALID_CODE';
 const CODE_USER_VERIFICATION_REQUIRED = 'MUCKI_ADMIN_2FA__USER_VERIFICATION_REQUIRED';
+const CODE_METHOD_NOT_ALLOWED = 'MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED';
+const CODE_INVALID_INPUT = 'MUCKI_ADMIN_2FA__INVALID_INPUT';
+const EMAIL_SNIPPET = 'mucki-admin-2fa.profile.email';
 const NAME_MAX_LENGTH = 64;
 const FEW_RECOVERY_CODES = 3;
 
@@ -29,6 +38,10 @@ const FEW_RECOVERY_CODES = 3;
  * kept only in this component's state for the running action sequence (setup start + confirm share it) and is
  * dropped afterwards; it is never written to a storage. Cancelling the modal ("close" without "verified") drops
  * the pending action, nothing is changed. Secret and recovery codes only live in the state while shown.
+ *
+ * E-mail: "add" (emailSetupAllowed and no e-mail method) and "re-confirm" (the e-mail method became unusable because
+ * the address changed) both start with POST /me/email, which sends the first code; the server replaces the
+ * unusable method once the new one is sent.
  *
  * sw-profile-index passes its own props (user, languages, ...) to every child route: inheritAttrs is off.
  */
@@ -58,6 +71,11 @@ export default {
             recoveryCodes: [],
             methodToRemove: null,
             showRegenerateConfirm: false,
+            emailSetup: null,
+            emailMode: 'add',
+            emailSendState: { sent: false, resendIn: 0 },
+            emailSending: false,
+            emailSendError: '',
         };
     },
 
@@ -115,15 +133,46 @@ export default {
             return this.$t(`mucki-admin-2fa.profile.status.${this.state}Description`);
         },
 
+        /**
+         * The method to remove is the last usable one: no other usable method remains (an e-mail method disabled by
+         * an address change does not count for the login).
+         */
         isLastMethod() {
-            return this.methods2fa.length <= 1;
+            const id = this.methodToRemove?.id;
+
+            return !this.methods2fa.some((method) => method.id !== id && isMethodUsable(method));
         },
 
+        /**
+         * Other methods remain, but none of them is usable: the server keeps recovery codes and devices then.
+         */
+        keepsUnusableMethods() {
+            const id = this.methodToRemove?.id;
+
+            return this.methods2fa.some((method) => method.id !== id);
+        },
+
+        emailMethod() {
+            return emailMethodOf(this.status);
+        },
+
+        canAddEmail() {
+            return emailSetupAllowed(this.status) && !this.emailMethod;
+        },
+
+        canReconfirmEmail() {
+            return emailSetupAllowed(this.status) && Boolean(this.emailMethod) && !isMethodUsable(this.emailMethod);
+        },
 
         addModalTitle() {
-            return this.modalStep === 'codes'
-                ? this.$t('mucki-admin-2fa.profile.recovery.modalTitle')
-                : this.$t('mucki-admin-2fa.profile.methods.addTitle');
+            if (this.modalStep === 'codes') {
+                return this.$t('mucki-admin-2fa.profile.recovery.modalTitle');
+            }
+            if (this.modalStep === 'email') {
+                return this.$t(this.emailMode === 'reconfirm' ? `${EMAIL_SNIPPET}.reconfirmTitle` : `${EMAIL_SNIPPET}.addTitle`);
+            }
+
+            return this.$t('mucki-admin-2fa.profile.methods.addTitle');
         },
     },
 
@@ -155,13 +204,29 @@ export default {
         },
 
         methodLabel(method) {
-            return method?.name || this.$t('mucki-admin-2fa.profile.methods.defaultName');
+            if (method?.name) {
+                return method.name;
+            }
+
+            return method?.type === METHOD_EMAIL
+                ? this.$t(`${EMAIL_SNIPPET}.defaultName`)
+                : this.$t('mucki-admin-2fa.profile.methods.defaultName');
         },
 
         methodTypeLabel(method) {
-            return method?.type === 'totp'
-                ? this.$t('mucki-admin-2fa.login.method.totp')
-                : String(method?.type ?? '');
+            return methodTypeLabel(this, method?.type);
+        },
+
+        isUsable(method) {
+            return isMethodUsable(method);
+        },
+
+        removeText(method) {
+            const key = method?.type === METHOD_EMAIL
+                ? 'mucki-admin-2fa.profile.methods.removeTextEmail'
+                : 'mucki-admin-2fa.profile.methods.removeText';
+
+            return this.$t(key, { name: this.methodLabel(method) });
         },
 
         methodEnrolment(method) {
@@ -218,6 +283,10 @@ export default {
             this.recoveryCodes = [];
             this.methodName = '';
             this.modalStep = null;
+            this.emailSetup = null;
+            this.emailSendState = { sent: false, resendIn: 0 };
+            this.emailSending = false;
+            this.emailSendError = '';
         },
 
         handleActionError(error) {
@@ -279,9 +348,13 @@ export default {
 
         onSetupConfirmed(response) {
             const codes = Array.isArray(response?.recoveryCodes) ? response.recoveryCodes : [];
+            const added = this.modalStep === 'email'
+                ? `${EMAIL_SNIPPET}.notificationAdded`
+                : 'mucki-admin-2fa.profile.methods.notificationAdded';
             this.setup = null;
+            this.emailSetup = null;
             this.verifiedToken = null;
-            this.createNotificationSuccess({ message: this.$t('mucki-admin-2fa.profile.methods.notificationAdded') });
+            this.createNotificationSuccess({ message: this.$t(added) });
             if (codes.length > 0) {
                 this.recoveryCodes = codes;
                 this.modalStep = 'codes';
@@ -296,7 +369,7 @@ export default {
             if (apiErrorCode(error) === CODE_INVALID_CODE) {
                 this.setupError = this.$t('mucki-admin-2fa.login.errorInvalidCode');
                 // The code field is disabled while busy: refocus once the request has ended.
-                window.setTimeout(() => this.$refs.totpSetup?.clearAndFocus?.(), 0);
+                window.setTimeout(() => (this.$refs.totpSetup ?? this.$refs.emailSetup)?.clearAndFocus?.(), 0);
 
                 return;
             }
@@ -315,6 +388,112 @@ export default {
             }
             this.endSequence();
             this.loadAll();
+        },
+
+        // ---- e-mail method ---------------------------------------------------------------------------------
+
+        onAddEmail() {
+            this.requireVerification(() => this.startEmailSetup('add'));
+        },
+
+        onReconfirmEmail() {
+            this.requireVerification(() => this.startEmailSetup('reconfirm'));
+        },
+
+        startEmailSetup(mode) {
+            this.busy = true;
+
+            return this.muckiAdmin2faApiService.startEmail(this.verifiedToken).then((response) => {
+                this.emailMode = mode;
+                this.emailSetup = { methodId: response?.methodId, emailHint: response?.emailHint || null };
+                this.emailSendState = { sent: true, resendIn: Number(response?.resendIn ?? 0) };
+                this.emailSendError = '';
+                this.setupError = '';
+                this.modalStep = 'email';
+            }).catch((error) => {
+                this.endSequence();
+                this.notifyEmailStartError(error);
+            }).finally(() => {
+                this.busy = false;
+            });
+        },
+
+        notifyEmailStartError(error) {
+            const result = classifyEmailSendError(error);
+            if (result.type === 'general' && result.code === CODE_METHOD_NOT_ALLOWED) {
+                this.createNotificationError({ message: this.$t(`${EMAIL_SNIPPET}.errorNotAllowed`) });
+                this.loadAll();
+
+                return;
+            }
+            if (result.type === 'general') {
+                this.handleActionError(error);
+
+                return;
+            }
+
+            const message = result.type === 'throttled'
+                ? this.$t(`${EMAIL_SNIPPET}.errorThrottledStart`, { seconds: result.retryAfter })
+                : this.emailSendErrorText(result);
+            this.createNotificationError({ message });
+        },
+
+        emailSendErrorText(result) {
+            const keys = { throttled: 'errorThrottled', exhausted: 'errorExhausted', failed: 'errorFailed' };
+
+            return this.$t(`${EMAIL_SNIPPET}.${keys[result.type] ?? 'errorFailed'}`);
+        },
+
+        onResendEmail() {
+            if (this.emailSending || !this.emailSetup?.methodId) {
+                return Promise.resolve();
+            }
+            this.emailSending = true;
+            this.emailSendError = '';
+
+            return this.muckiAdmin2faApiService.resendEmail(this.emailSetup.methodId, this.verifiedToken)
+                .then((response) => {
+                    this.emailSendState = { sent: true, resendIn: Number(response?.resendIn ?? 0) };
+                })
+                .catch((error) => this.onResendFailed(error))
+                .finally(() => {
+                    this.emailSending = false;
+                });
+        },
+
+        onResendFailed(error) {
+            const result = classifyEmailSendError(error);
+            if (result.type === 'throttled') {
+                this.emailSendState = { sent: true, resendIn: result.retryAfter };
+            }
+            if (result.type !== 'general') {
+                this.emailSendError = this.emailSendErrorText(result);
+
+                return;
+            }
+            if (result.code === CODE_INVALID_INPUT) {
+                this.emailSendError = this.$t(`${EMAIL_SNIPPET}.errorExpired`);
+
+                return;
+            }
+
+            this.closeAddModal(true);
+            this.handleActionError(error);
+        },
+
+        onConfirmEmail(code) {
+            if (this.busy || !this.emailSetup?.methodId) {
+                return Promise.resolve();
+            }
+            this.busy = true;
+            this.setupError = '';
+
+            return this.muckiAdmin2faApiService.confirmEmail(this.emailSetup.methodId, code, this.verifiedToken)
+                .then((response) => this.onSetupConfirmed(response))
+                .catch((error) => this.onSetupFailed(error))
+                .finally(() => {
+                    this.busy = false;
+                });
         },
 
         // ---- remove method ---------------------------------------------------------------------------------

@@ -1,0 +1,92 @@
+{% block mucki_2fa_email_setup %}
+<form
+    class="mucki-2fa-email-setup"
+    @submit.prevent="onSubmit"
+>
+    {% block mucki_2fa_email_setup_intro %}
+    <p class="mucki-2fa-email-setup__description">
+        {{ descriptionText }}
+    </p>
+    {% endblock %}
+
+    {% block mucki_2fa_email_setup_send %}
+    <div class="mucki-2fa-email-setup__send">
+        <mt-button
+            class="mucki-2fa-email-setup__send-button"
+            type="button"
+            size="small"
+            :variant="isSent ? 'secondary' : 'primary'"
+            :disabled="!canSend"
+            :is-loading="isSending"
+            @click="onSend"
+        >
+            {{ sendButtonText }}
+        </mt-button>
+        <span
+            v-if="resendRemaining > 0"
+            class="mucki-2fa-email-setup__countdown"
+            aria-live="polite"
+        >
+            {{ $t('mucki-admin-2fa.email.resendIn', { seconds: resendRemaining }) }}
+        </span>
+    </div>
+    <p
+        v-if="isSent"
+        class="mucki-2fa-email-setup__sent"
+    >
+        {{ $t('mucki-admin-2fa.email.sent', { hint }) }}
+    </p>
+    {% endblock %}
+
+    {% block mucki_2fa_email_setup_send_error %}
+    <mt-banner
+        v-if="sendError"
+        class="mucki-2fa-email-setup__send-error"
+        variant="critical"
+        :closable="false"
+    >
+        {{ sendError }}
+    </mt-banner>
+    {% endblock %}
+
+    {% block mucki_2fa_email_setup_code %}
+    <mt-text-field
+        class="mucki-2fa-email-setup__code"
+        name="mucki-2fa-email-code"
+        :label="$t('mucki-admin-2fa.totpSetup.labelCode')"
+        :model-value="code"
+        autocomplete="one-time-code"
+        :disabled="isLoading || !isSent"
+        required
+        @update:model-value="onCodeInput"
+    />
+    {% endblock %}
+
+    {% block mucki_2fa_email_setup_error %}
+    <mt-banner
+        v-if="errorMessage"
+        class="mucki-2fa-email-setup__error"
+        variant="critical"
+        :closable="false"
+    >
+        {{ errorMessage }}
+    </mt-banner>
+    {% endblock %}
+
+    <slot name="beforeSubmit"></slot>
+
+    {% block mucki_2fa_email_setup_submit %}
+    <mt-button
+        class="mucki-2fa-email-setup__submit"
+        variant="primary"
+        size="default"
+        type="submit"
+        :block="true"
+        :disabled="!canSubmit"
+        :is-loading="isLoading"
+    >
+        {{ submitText }}
+    </mt-button>
+    {% endblock %}
+</form>
+{% endblock %}

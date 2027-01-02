@@ -8,6 +8,10 @@
  * - Grant mucki_2fa: HTTP 400 invalid_grant; the hint names a dead challenge (expired, consumed, exhausted,
  *   invalid), an empty hint means a wrong code. 6.6 only sends errors[0] (detail = hint).
  * - Setup route: HTTP 401 with errors[0].code "MUCKI_ADMIN_2FA__CHALLENGE_<REASON>".
+ * - 401 e-mail fields (stage 2): email_hint (string|null) always; only after an automatic send email_sent,
+ *   email_resend_in and (when not sent) email_error "send_failed" | "throttled".
+ * - Code mail routes (/challenge/email, /me/email*): 429 errors[0].code "MUCKI_ADMIN_2FA__EMAIL_THROTTLED" with
+ *   errors[0].meta.retry_after (0 = no further mail for this challenge), 503 "MUCKI_ADMIN_2FA__EMAIL_FAILED".
  */
 export const ERROR_REQUIRED = 'mucki_2fa_required';
 export const ERROR_LOCKED = 'mucki_2fa_locked';
@@ -15,6 +19,9 @@ export const ERROR_LOCKED = 'mucki_2fa_locked';
 const CHALLENGE_REASONS = ['expired', 'consumed', 'exhausted', 'invalid'];
 const SETUP_CHALLENGE_CODE_PREFIX = 'MUCKI_ADMIN_2FA__CHALLENGE_';
 const LEAGUE_INVALID_GRANT_CODE = '10';
+const EMAIL_THROTTLED_CODE = 'MUCKI_ADMIN_2FA__EMAIL_THROTTLED';
+const EMAIL_FAILED_CODE = 'MUCKI_ADMIN_2FA__EMAIL_FAILED';
+const EMAIL_ERRORS = ['send_failed', 'throttled'];
 
 function responseOf(error) {
     return error && typeof error === 'object' && error.response ? error.response : null;
@@ -56,6 +63,24 @@ export function readChallenge(error, username) {
         rememberDeviceDays: Math.floor(positiveNumber(body.remember_device_days)),
         expiresIn: positiveNumber(body.expires_in),
         username: String(username ?? '').trim(),
+        ...readEmailFields(body),
+    };
+}
+
+/**
+ * emailSent is null when the server did not send automatically (nothing to show yet).
+ */
+function readEmailFields(body) {
+    const hint = typeof body.email_hint === 'string' && body.email_hint !== '' ? body.email_hint : null;
+    if (typeof body.email_sent !== 'boolean') {
+        return { emailHint: hint, emailSent: null, emailResendIn: 0, emailError: null };
+    }
+
+    return {
+        emailHint: hint,
+        emailSent: body.email_sent,
+        emailResendIn: Math.ceil(positiveNumber(body.email_resend_in)),
+        emailError: EMAIL_ERRORS.includes(body.email_error) ? body.email_error : null,
     };
 }
 
@@ -109,4 +134,30 @@ export function classifySetupError(error) {
     const reason = code.slice(SETUP_CHALLENGE_CODE_PREFIX.length).toLowerCase();
 
     return { type: 'challenge', reason: CHALLENGE_REASONS.includes(reason) ? reason : 'invalid' };
+}
+
+/**
+ * Error of a code mail request (/challenge/email or the profile e-mail routes).
+ * "exhausted": throttled with retry_after 0, no further mail for this challenge (log in / start again).
+ *
+ * @returns {{type: 'throttled'|'exhausted'|'failed'|'challenge'|'general', retryAfter?: number, reason?: string,
+ *     code?: string}}
+ */
+export function classifyEmailSendError(error) {
+    const first = firstError(bodyOf(error));
+    const code = String(first.code ?? '');
+
+    if (code === EMAIL_THROTTLED_CODE) {
+        const retryAfter = Math.ceil(positiveNumber(first.meta?.retry_after));
+
+        return retryAfter > 0 ? { type: 'throttled', retryAfter } : { type: 'exhausted' };
+    }
+    if (code === EMAIL_FAILED_CODE || responseOf(error)?.status === 503) {
+        return { type: 'failed' };
+    }
+    if (code.startsWith(SETUP_CHALLENGE_CODE_PREFIX)) {
+        return classifySetupError(error);
+    }
+
+    return { type: 'general', code };
 }
