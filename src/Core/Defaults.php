@@ -44,8 +44,11 @@ final class Defaults
     public const RESPONSE_RECOVERY_CODES = 'mucki_2fa_recovery_codes';
     public const DEVICE_PARAMETER = 'mucki_2fa_device';
 
-    /** Method types that can be verified in this release; others are never offered. */
-    public const IMPLEMENTED_METHODS = ['totp', 'email'];
+    /**
+     * Method types that can be set up in this release; others are never offered. A passkey is never offered in a
+     * forced setup at login (SetupMethodOffer), only in the profile.
+     */
+    public const IMPLEMENTED_METHODS = ['totp', 'email', 'passkey'];
 
     public const PASSKEY_GRANT_TYPE = 'mucki_passkey';
     public const PASSKEY_TICKET_TTL_SECONDS = 300;

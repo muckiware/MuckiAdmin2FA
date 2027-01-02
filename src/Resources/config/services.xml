@@ -77,6 +77,8 @@
             <argument type="service" id="MuckiAdmin2FA\Crypto\SecretEncryptor"/>
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
             <argument>%env(APP_SECRET)%</argument>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\PasskeyRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Passkey\RelyingPartyResolver"/>
             <tag name="kernel.reset" method="reset"/>
         </service>
 
@@ -347,6 +349,20 @@
             <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
             <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>
             <argument type="service" id="MuckiAdmin2FA\Management\EnrolmentGate"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\PasskeyRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\PasskeyEnrolment"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Management\PasskeyEnrolment">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\PasskeyRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Passkey\PasskeyVerifier"/>
+            <argument type="service" id="MuckiAdmin2FA\Passkey\RelyingPartyResolver"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\EnrolmentGate"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\PendingMethods"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\MethodConfirmation"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
 
         <service id="MuckiAdmin2FA\Management\EmailEnrolment">
@@ -373,6 +389,7 @@
             <argument type="service" id="MuckiAdmin2FA\Management\DbalUserDirectory"/>
             <argument type="service" id="MuckiAdmin2FA\Management\EmailEnrolment"/>
             <argument type="service" id="MuckiAdmin2FA\Management\StatusReport"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\PasskeyEnrolment"/>
             <call method="setContainer">
                 <argument type="service" id="service_container"/>
             </call>

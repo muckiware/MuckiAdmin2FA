@@ -259,6 +259,36 @@ final class RepositoriesTest extends TestCase
         static::assertNotNull($repository->find($this->userId, $confirmed));
     }
 
+    public function testMethodRenameOnlyForOwnMethod(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $id = Uuid::randomHex();
+        $repository->insert(new MethodRecord($id, $this->userId, 'passkey', 'Old', '', $now, null, null, $now));
+
+        $repository->rename(Uuid::randomHex(), $id, 'Foreign');
+        static::assertSame('Old', $repository->find($this->userId, $id)?->name);
+        $repository->rename($this->userId, $id, 'New');
+        static::assertSame('New', $repository->find($this->userId, $id)?->name);
+    }
+
+    public function testClearPendingSecretIsSingleUseAndOnlyForPendingMethods(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pending = Uuid::randomHex();
+        $confirmed = Uuid::randomHex();
+        $repository->insert(new MethodRecord($pending, $this->userId, 'passkey', null, 'challenge-a', null, null, null, $now));
+        $repository->insert(new MethodRecord($confirmed, $this->userId, 'passkey', null, 'challenge-b', $now, null, null, $now));
+
+        static::assertFalse($repository->clearPendingSecret($pending, 'other'), 'secret must match');
+        static::assertFalse($repository->clearPendingSecret($confirmed, 'challenge-b'), 'confirmed stays');
+        static::assertTrue($repository->clearPendingSecret($pending, 'challenge-a'));
+        static::assertFalse($repository->clearPendingSecret($pending, 'challenge-a'), 'single use');
+        static::assertFalse($repository->clearPendingSecret($pending, ''));
+        static::assertSame('', $repository->find($this->userId, $pending)?->secret);
+    }
+
     public function testListUnconfirmedReturnsOnlyOwnPendingMethods(): void
     {
         $repository = new MethodRepository($this->connection, new Clock());

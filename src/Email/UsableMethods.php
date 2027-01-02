@@ -17,14 +17,18 @@ use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Crypto\SecretDecryptionException;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Management\UserDirectory;
+use MuckiAdmin2FA\Passkey\RelyingPartyResolver;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
+use MuckiAdmin2FA\Persistence\PasskeyStorage;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Confirmed methods that may be used right now. An e-mail method stores (encrypted) the fingerprint of the address
  * it was set up for; it is unusable as soon as the user's current address differs (also after a direct SQL change)
- * or is missing, or the stored fingerprint cannot be decrypted (R26: the latter still counts as configured).
+ * or is missing, or the stored fingerprint cannot be decrypted (R26: the latter still counts as configured). A passkey
+ * is usable only for the relying party (host) of the current HTTPS request it was registered for (spec §3.5/§3.9);
+ * otherwise it is OtherHost: configured, not usable.
  *
  * Not readonly: remembers per request which undecryptable methods were already logged (reset by kernel.reset).
  */
@@ -39,6 +43,8 @@ final class UsableMethods implements ResetInterface
         private readonly SecretEncryptor $encryptor,
         private readonly AuditLogger $audit,
         private readonly string $appSecret,
+        private readonly PasskeyStorage $passkeys,
+        private readonly RelyingPartyResolver $relyingParty,
     ) {
     }
 
@@ -81,6 +87,9 @@ final class UsableMethods implements ResetInterface
      */
     public function usability(MethodRecord $method, ?string $currentEmail): MethodUsability
     {
+        if ($method->type === MethodType::Passkey->value) {
+            return $this->passkeyUsability($method);
+        }
         if ($method->type !== MethodType::Email->value) {
             return MethodUsability::Usable;
         }
@@ -98,6 +107,17 @@ final class UsableMethods implements ResetInterface
         return hash_equals($stored, EmailAddress::fingerprint($currentEmail, $this->appSecret))
             ? MethodUsability::Usable
             : MethodUsability::AddressChanged;
+    }
+
+    /**
+     * No HTTPS request (CLI, plain HTTP), no credential row or a passkey of another host: OtherHost.
+     */
+    private function passkeyUsability(MethodRecord $method): MethodUsability
+    {
+        $rp = $this->relyingParty->current();
+        $passkey = $rp === null ? null : $this->passkeys->find($method->id);
+
+        return $passkey !== null && $passkey->rpId === $rp?->id ? MethodUsability::Usable : MethodUsability::OtherHost;
     }
 
     public function reset(): void

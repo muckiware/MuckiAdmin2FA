@@ -132,6 +132,24 @@ final class InMemoryMethodStorage implements MethodStorage
         return true;
     }
 
+    public function rename(string $userId, string $methodId, string $name): void
+    {
+        if ($this->find($userId, $methodId) !== null) {
+            $this->replace($methodId, ['name' => $name]);
+        }
+    }
+
+    public function clearPendingSecret(string $methodId, string $secret): bool
+    {
+        $row = $this->rows[$methodId] ?? null;
+        if ($secret === '' || $row === null || $row->confirmedAt !== null || $row->secret !== $secret) {
+            return false;
+        }
+        $this->replace($methodId, ['secret' => '']);
+
+        return true;
+    }
+
     public function markUsedAt(string $methodId, \DateTimeImmutable $at): void
     {
         if (isset($this->rows[$methodId])) {

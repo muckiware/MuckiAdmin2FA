@@ -17,8 +17,9 @@ use MuckiAdmin2FA\Service\Settings;
 
 /**
  * The single rule which method types a forced setup (setup challenge at login) offers: enabled and implemented ones,
- * e-mail only with allowEmailOnly (the user has no other method yet). Never empty: without anything offerable TOTP is
- * offered, so nobody is stuck without a way to set up.
+ * e-mail only with allowEmailOnly (the user has no other method yet), never a passkey (set up only in the profile with a
+ * user-verified session, spec §3.5). Never empty: without anything offerable TOTP is offered, so nobody is stuck
+ * without a way to set up.
  */
 final readonly class SetupMethodOffer
 {
@@ -34,7 +35,7 @@ final readonly class SetupMethodOffer
         $emailAllowed = $this->settings->isEmailOnlyAllowed();
         $offered = [];
         foreach ($this->settings->getEnabledMethods() as $method) {
-            if (!in_array($method->value, Defaults::IMPLEMENTED_METHODS, true)) {
+            if ($method === MethodType::Passkey || !in_array($method->value, Defaults::IMPLEMENTED_METHODS, true)) {
                 continue;
             }
             if ($method === MethodType::Email && !$emailAllowed) {

@@ -23,11 +23,14 @@ use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentMailTemplate;
 use MuckiAdmin2FA\Enrolment\EnrolmentRecipient;
 use MuckiAdmin2FA\Management\UserInfo;
+use MuckiAdmin2FA\Passkey\RelyingPartyResolver;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Service\Settings;
 use Shopware\Core\Framework\Adapter\Twig\StringTemplateRenderer;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
 
@@ -42,6 +45,9 @@ final class EmailCodeFixture
     public readonly RecordingCodeTransport $transport;
     public readonly InMemoryUserDirectory $directory;
     public readonly SecretEncryptor $encryptor;
+    /** Passkeys seen by usableMethods(); usable only for the rp of the request in $requests (none by default). */
+    public readonly InMemoryPasskeyStorage $passkeys;
+    public readonly RequestStack $requests;
     private readonly InMemoryEnrolmentMailSource $source;
 
     public function __construct(
@@ -54,6 +60,8 @@ final class EmailCodeFixture
         $this->directory = new InMemoryUserDirectory();
         $this->encryptor = new SecretEncryptor(self::APP_SECRET);
         $this->source = new InMemoryEnrolmentMailSource();
+        $this->passkeys = new InMemoryPasskeyStorage();
+        $this->requests = new RequestStack();
         $this->source->template = new EnrolmentMailTemplate(
             'Code',
             '<p>{{ code }}</p>',
@@ -90,7 +98,23 @@ final class EmailCodeFixture
 
     public function usableMethods(MethodStorage $methods): UsableMethods
     {
-        return new UsableMethods($methods, $this->directory, $this->encryptor, $this->audit, self::APP_SECRET);
+        return new UsableMethods(
+            $methods,
+            $this->directory,
+            $this->encryptor,
+            $this->audit,
+            self::APP_SECRET,
+            $this->passkeys,
+            new RelyingPartyResolver($this->requests),
+        );
+    }
+
+    /**
+     * Makes the current request an HTTPS admin request on $host (relying party id = $host).
+     */
+    public function httpsRequest(string $host = 'admin.test'): void
+    {
+        $this->requests->push(Request::create('https://' . $host . '/api/_action/mucki-admin-2fa/me'));
     }
 
     public function superseded(MethodStorage $methods): SupersededEmailMethods

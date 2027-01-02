@@ -19,6 +19,7 @@ use MuckiAdmin2FA\Device\TrustedDeviceService;
 use MuckiAdmin2FA\OAuth\LoginDecision;
 use MuckiAdmin2FA\OAuth\LoginGate;
 use MuckiAdmin2FA\Persistence\MethodRecord;
+use MuckiAdmin2FA\Persistence\PasskeyRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
 use MuckiAdmin2FA\Policy\SetupMethodOffer;
@@ -132,6 +133,36 @@ final class LoginGateTest extends TestCase
         static::assertSame('login', array_values($this->challenges->rows)[0]->purpose);
     }
 
+    private function addPasskey(string $id, string $rpId): void
+    {
+        $this->addConfirmedMethod('passkey', $id);
+        $this->email->passkeys->insert(new PasskeyRecord($id, self::USER, 'cred-' . $id, 'PEM', $rpId, 0, null, [], $this->clock->now()));
+    }
+
+    /**
+     * R12: passkeys are not offered in the login challenge yet (Task 5), but count as configured.
+     */
+    public function testUsablePasskeyIsNotOfferedInTheChallengeYet(): void
+    {
+        $this->email->httpsRequest('admin.test');
+        $this->addConfirmedMethod();
+        $this->addPasskey('p1', 'admin.test');
+
+        $this->assertLoginChallenge($this->decide($this->gate($this->settings(Policy::Optional, [MethodType::Totp, MethodType::Passkey]))));
+    }
+
+    public function testOnlyPasskeyStillRequiresTheChallenge(): void
+    {
+        $this->email->httpsRequest('admin.test');
+        $this->addPasskey('p1', 'admin.test');
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional, [MethodType::Passkey])));
+
+        static::assertFalse($d->issueToken);
+        static::assertNotNull($d->challenge);
+        static::assertSame([], $d->methods);
+    }
+
     public function testNotRequiredIssuesToken(): void
     {
         $d = $this->decide($this->gate($this->settings(Policy::Optional)));
@@ -224,13 +255,14 @@ final class LoginGateTest extends TestCase
     {
         $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
         $settings = $this->settings(Policy::Required, [MethodType::Passkey, MethodType::Totp, MethodType::Email], 7);
+        // passkey is implemented now, but a forced setup never offers it; e-mail needs allowEmailOnly.
 
         $d = $this->decide($this->gate($settings));
 
         static::assertFalse($d->issueToken);
         static::assertTrue($d->setupRequired);
         static::assertNotNull($d->challenge);
-        static::assertSame(['totp'], $d->methods, 'only implemented methods are offered');
+        static::assertSame(['totp'], $d->methods, 'no passkey and no e-mail (allowEmailOnly off) in a forced setup');
         static::assertNull($d->preferredMethod);
         static::assertSame('setup', array_values($this->challenges->rows)[0]->purpose);
     }
@@ -445,7 +477,7 @@ final class LoginGateTest extends TestCase
         yield 'both, email only forbidden' => [[MethodType::Totp, MethodType::Email], false, ['totp']];
         yield 'both, email only allowed' => [[MethodType::Totp, MethodType::Email], true, ['totp', 'email']];
         yield 'email first, allowed' => [[MethodType::Email, MethodType::Totp], true, ['email', 'totp']];
-        yield 'not implemented only' => [[MethodType::Passkey], true, ['totp']];
+        yield 'passkey only: never offered in a forced setup' => [[MethodType::Passkey], true, ['totp']];
         yield 'email only, forbidden' => [[MethodType::Email], false, ['totp']];
     }
 }

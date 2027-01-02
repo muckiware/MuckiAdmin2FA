@@ -56,7 +56,8 @@ final class SetupMethodOfferTest extends TestCase
         yield 'email first, allowed' => [[MethodType::Email, MethodType::Totp], true, ['email', 'totp']];
         yield 'email only, allowed' => [[MethodType::Email], true, ['email']];
         yield 'email only, forbidden: totp fallback' => [[MethodType::Email], false, ['totp']];
-        yield 'not implemented only: totp fallback' => [[MethodType::Passkey], true, ['totp']];
+        yield 'passkey only: never offered, totp fallback' => [[MethodType::Passkey], true, ['totp']];
+        yield 'passkey with others: skipped' => [[MethodType::Passkey, MethodType::Email], true, ['email']];
         yield 'nothing enabled: totp fallback' => [[], true, ['totp']];
     }
 }

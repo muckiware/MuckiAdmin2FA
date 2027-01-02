@@ -198,6 +198,16 @@ final class FactorVerifierTest extends TestCase
                 $this->inner->markUsedAt($methodId, $at);
             }
 
+            public function rename(string $userId, string $methodId, string $name): void
+            {
+                $this->inner->rename($userId, $methodId, $name);
+            }
+
+            public function clearPendingSecret(string $methodId, string $secret): bool
+            {
+                return $this->inner->clearPendingSecret($methodId, $secret);
+            }
+
             public function insert(MethodRecord $m): void
             {
                 $this->inner->insert($m);

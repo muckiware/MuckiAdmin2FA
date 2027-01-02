@@ -65,6 +65,19 @@ interface MethodStorage
     public function markUsed(string $methodId, int $step): bool;
 
     /**
+     * Sets the display name of the user's method (confirmed or pending).
+     */
+    public function rename(string $userId, string $methodId, string $name): void;
+
+    /**
+     * Empties the secret of an unconfirmed method, only while it still equals $secret (single conditional UPDATE):
+     * consumes a pending passkey registration challenge exactly once.
+     *
+     * @return bool true only for the request that cleared it
+     */
+    public function clearPendingSecret(string $methodId, string $secret): bool;
+
+    /**
      * Sets last_used_at only (methods without a time step, e.g. passkeys).
      */
     public function markUsedAt(string $methodId, \DateTimeImmutable $at): void;

@@ -31,6 +31,8 @@
             <file>tests/Management/TwoFactorManagerTest.php</file>
             <file>tests/Management/EmailEnrolmentTest.php</file>
             <file>tests/Management/ManagementExceptionTest.php</file>
+            <file>tests/Management/EnrolmentGateTest.php</file>
+            <file>tests/Management/PasskeyEnrolmentTest.php</file>
             <file>tests/Twig/AdminBundleAssetsExtensionTest.php</file>
             <file>tests/Enrolment/EnrolmentNotifierTest.php</file>
             <file>tests/Email/EmailAddressTest.php</file>

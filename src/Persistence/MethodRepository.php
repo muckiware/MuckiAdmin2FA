@@ -117,6 +117,28 @@ final class MethodRepository implements MethodStorage
         );
     }
 
+    public function rename(string $userId, string $methodId, string $name): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_METHOD . '` SET `name` = :name WHERE `id` = :id AND `user_id` = :userId',
+            ['name' => $name, 'id' => Uuid::fromHexToBytes($methodId), 'userId' => Uuid::fromHexToBytes($userId)]
+        );
+    }
+
+    public function clearPendingSecret(string $methodId, string $secret): bool
+    {
+        if ($secret === '') {
+            return false;
+        }
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_METHOD . '` SET `secret` = \'\''
+            . ' WHERE `id` = :id AND `secret` = :secret AND `confirmed_at` IS NULL',
+            ['id' => Uuid::fromHexToBytes($methodId), 'secret' => $secret]
+        );
+
+        return $affected === 1;
+    }
+
     public function delete(string $userId, string $methodId): void
     {
         $this->connection->delete(

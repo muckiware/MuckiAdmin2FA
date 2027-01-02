@@ -93,6 +93,8 @@ final readonly class LoginGate
             static fn (MethodRecord $m): string => $m->type,
             $this->usableMethods->list($userId)
         )));
+        // Passkeys count as configured (requirement decision) but are not offered yet: offer added in Task 5.
+        $types = array_values(array_diff($types, [MethodType::Passkey->value]));
         $preferred = $this->states->get($userId)->preferredMethod;
         $issued = $this->challenges->issue($userId, $clientId, $scopes, Defaults::PURPOSE_LOGIN);
         $decision = LoginDecision::loginChallenge(

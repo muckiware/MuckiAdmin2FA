@@ -31,6 +31,9 @@ final class ManagementException extends ShopwareHttpException
     public const CODE_EMAIL_THROTTLED = 'MUCKI_ADMIN_2FA__EMAIL_THROTTLED';
     public const CODE_EMAIL_FAILED = 'MUCKI_ADMIN_2FA__EMAIL_FAILED';
     public const CODE_METHOD_NOT_ALLOWED = 'MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED';
+    public const CODE_PASSKEY_UNAVAILABLE = 'MUCKI_ADMIN_2FA__PASSKEY_UNAVAILABLE';
+    public const CODE_PASSKEY_LIMIT = 'MUCKI_ADMIN_2FA__PASSKEY_LIMIT';
+    public const CODE_PASSKEY_INVALID = 'MUCKI_ADMIN_2FA__PASSKEY_INVALID';
 
     /**
      * @param array<string, int|string> $meta extra members of errors[0].meta next to the core's "parameters"
@@ -158,6 +161,39 @@ final class ManagementException extends ShopwareHttpException
             Response::HTTP_FORBIDDEN,
             self::CODE_METHOD_NOT_ALLOWED,
             'This method cannot be set up.'
+        );
+    }
+
+    /**
+     * Passkeys need a secure context: the request is not HTTPS (or has no host).
+     */
+    public static function passkeyUnavailable(): self
+    {
+        return new self(
+            Response::HTTP_BAD_REQUEST,
+            self::CODE_PASSKEY_UNAVAILABLE,
+            'Passkeys are only available over HTTPS.'
+        );
+    }
+
+    public static function passkeyLimit(int $max): self
+    {
+        return new self(
+            Response::HTTP_BAD_REQUEST,
+            self::CODE_PASSKEY_LIMIT,
+            sprintf('At most %d passkeys can be registered.', $max)
+        );
+    }
+
+    /**
+     * The registration was not accepted. Never reveals the reason or any WebAuthn data.
+     */
+    public static function passkeyInvalid(): self
+    {
+        return new self(
+            Response::HTTP_BAD_REQUEST,
+            self::CODE_PASSKEY_INVALID,
+            'The passkey could not be registered.'
         );
     }
 }

@@ -17,6 +17,7 @@ use MuckiAdmin2FA\Email\EmailAddress;
 use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
+use MuckiAdmin2FA\Persistence\PasskeyStorage;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Policy\Requirement;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
@@ -28,7 +29,8 @@ use MuckiAdmin2FA\Service\Settings;
  * exposes secrets, the full e-mail address or the enrolment user agent.
  *
  * @phpstan-type LastEnrolment array{at: ?string, via: ?string, ip: ?string}
- * @phpstan-type MethodStatus array{id: string, type: string, name: ?string, lastUsedAt: ?string, confirmedAt: ?string, confirmedVia: ?string, confirmedIp: ?string, usable: bool, emailHint?: ?string}
+ * @phpstan-type PasskeyCard array{name: ?string, rpId: string, createdAt: string, lastUsedAt: ?string}
+ * @phpstan-type MethodStatus array{id: string, type: string, name: ?string, lastUsedAt: ?string, confirmedAt: ?string, confirmedVia: ?string, confirmedIp: ?string, usable: bool, emailHint?: ?string, rpId?: ?string}
  */
 final readonly class StatusReport
 {
@@ -41,6 +43,8 @@ final readonly class StatusReport
         private UserDirectory $users,
         private UsableMethods $usableMethods,
         private EnrolmentGate $gate,
+        private PasskeyStorage $passkeys,
+        private PasskeyEnrolment $passkeyEnrolment,
     ) {
     }
 
@@ -50,8 +54,9 @@ final readonly class StatusReport
      * (R26: usable methods plus undecryptable e-mail methods).
      *
      * The enrolment audit per method is the user's own data (IP and path); the user agent is not exposed here.
+     * A passkey carries its host (rpId) and is usable only on that host.
      *
-     * @return array{policy: string, configured: bool, methods: list<MethodStatus>, recoveryRemaining: int, inGrace: bool, graceEndsAt: ?string, setupRequired: bool, exempt: bool, emailSetupAllowed: bool}
+     * @return array{policy: string, configured: bool, methods: list<MethodStatus>, recoveryRemaining: int, inGrace: bool, graceEndsAt: ?string, setupRequired: bool, exempt: bool, emailSetupAllowed: bool, passkeySetupAllowed: bool}
      */
     public function status(string $userId): array
     {
@@ -75,6 +80,7 @@ final readonly class StatusReport
             'setupRequired' => $requirement === Requirement::SetupRequired,
             'exempt' => $this->states->get($userId)->exempt,
             'emailSetupAllowed' => $this->emailSetupAllowed($userId, $usable, $email),
+            'passkeySetupAllowed' => $this->passkeyEnrolment->setupAllowed($userId),
         ];
     }
 
@@ -96,6 +102,9 @@ final readonly class StatusReport
         if ($m->type === MethodType::Email->value) {
             // Masked current address: the one a (re-)confirmation sends the code to.
             $status['emailHint'] = $email === null || trim($email) === '' ? null : EmailAddress::mask($email);
+        }
+        if ($m->type === MethodType::Passkey->value) {
+            $status['rpId'] = $this->passkeys->find($m->id)?->rpId;
         }
 
         return $status;
@@ -135,9 +144,10 @@ final readonly class StatusReport
 
     /**
      * @param list<string> $userIds
-     * @param bool $withEnrolment adds lastEnrolment (IP of other users: only for callers with the reset privilege)
+     * @param bool $withEnrolment adds lastEnrolment (IP of other users) and the passkeys of the user card: only for
+     *                            callers with the reset privilege
      *
-     * @return array<string, array{configured: bool, exempt: bool, inGrace: bool, types: list<string>, lastEnrolment?: LastEnrolment|null}>
+     * @return array<string, array{configured: bool, exempt: bool, inGrace: bool, types: list<string>, lastEnrolment?: LastEnrolment|null, passkeys?: list<PasskeyCard>}>
      */
     public function usersStatus(array $userIds, bool $withEnrolment = false): array
     {
@@ -147,6 +157,7 @@ final readonly class StatusReport
             $out[$userId] = $this->summary($userId, $policy);
             if ($withEnrolment) {
                 $out[$userId]['lastEnrolment'] = $this->lastEnrolment($userId);
+                $out[$userId]['passkeys'] = $this->passkeyCards($userId);
             }
         }
 
@@ -189,5 +200,33 @@ final readonly class StatusReport
             'via' => $last->confirmedVia,
             'ip' => $last->confirmedIp,
         ];
+    }
+
+    /**
+     * Passkeys of all hosts for the admin user card (no credential data).
+     *
+     * @return list<PasskeyCard>
+     */
+    private function passkeyCards(string $userId): array
+    {
+        $methods = [];
+        foreach ($this->methods->listConfirmed($userId) as $method) {
+            $methods[$method->id] = $method;
+        }
+        $cards = [];
+        foreach ($this->passkeys->listForUser($userId) as $passkey) {
+            $method = $methods[$passkey->methodId] ?? null;
+            if ($method === null) {
+                continue;
+            }
+            $cards[] = [
+                'name' => $method->name,
+                'rpId' => $passkey->rpId,
+                'createdAt' => $passkey->createdAt->format(\DATE_ATOM),
+                'lastUsedAt' => $method->lastUsedAt?->format(\DATE_ATOM),
+            ];
+        }
+
+        return $cards;
     }
 }

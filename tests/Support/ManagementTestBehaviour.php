@@ -21,10 +21,12 @@ use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Management\EmailEnrolment;
 use MuckiAdmin2FA\Management\EnrolmentGate;
 use MuckiAdmin2FA\Management\MethodConfirmation;
+use MuckiAdmin2FA\Management\PasskeyEnrolment;
 use MuckiAdmin2FA\Management\PendingMethods;
 use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserInfo;
+use MuckiAdmin2FA\Passkey\RelyingPartyResolver;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
 use MuckiAdmin2FA\Policy\SetupMethodOffer;
@@ -64,6 +66,8 @@ trait ManagementTestBehaviour
     private TwoFactorManager $manager;
     private EmailEnrolment $enrolment;
     private StatusReport $report;
+    private FakePasskeyVerifier $passkeyVerifier;
+    private PasskeyEnrolment $passkeyEnrolment;
 
     private function setUpManagement(): void
     {
@@ -83,6 +87,7 @@ trait ManagementTestBehaviour
         $this->users->add(new UserInfo(self::ADMIN, 'root', null, true));
         $this->encryptor = new SecretEncryptor('unit-test-app-secret-unit-test-app-secret');
         $this->challenges = new ChallengeService($this->challengeRows, $this->clock, $audit);
+        $this->passkeyVerifier = new FakePasskeyVerifier();
         $this->buildServices($audit);
     }
 
@@ -119,6 +124,17 @@ trait ManagementTestBehaviour
             $usable,
             new SetupMethodOffer($settings),
         );
+        $this->passkeyEnrolment = new PasskeyEnrolment(
+            $this->methods,
+            $this->email->passkeys,
+            $this->passkeyVerifier,
+            new RelyingPartyResolver($this->email->requests),
+            $gate,
+            $pending,
+            $confirmation,
+            $this->users,
+            $this->clock,
+        );
         $this->report = new StatusReport(
             $this->methods,
             $recovery,
@@ -128,6 +144,8 @@ trait ManagementTestBehaviour
             $this->users,
             $usable,
             $gate,
+            $this->email->passkeys,
+            $this->passkeyEnrolment,
         );
         $this->enrolment = new EmailEnrolment(
             $this->methods,

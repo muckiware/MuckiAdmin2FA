@@ -61,8 +61,13 @@
                     <name>Code by e-mail</name>
                     <name lang="de-DE">Code per E-Mail</name>
                 </option>
+                <option>
+                    <id>passkey</id>
+                    <name>Passkey</name>
+                    <name lang="de-DE">Passkey</name>
+                </option>
             </options>
-            <defaultValue>["totp","email"]</defaultValue>
+            <defaultValue>["totp","email","passkey"]</defaultValue>
         </input-field>
         <input-field type="bool">
             <name>allowEmailOnly</name>

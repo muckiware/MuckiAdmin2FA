@@ -15,12 +15,18 @@ use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Email\EmailAddress;
 use MuckiAdmin2FA\Email\UsableMethods;
+use MuckiAdmin2FA\Email\MethodUsability;
 use MuckiAdmin2FA\Management\UserInfo;
+use MuckiAdmin2FA\Passkey\RelyingPartyResolver;
 use MuckiAdmin2FA\Persistence\MethodRecord;
+use MuckiAdmin2FA\Persistence\PasskeyRecord;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
+use MuckiAdmin2FA\tests\Support\InMemoryPasskeyStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 final class UsableMethodsTest extends TestCase
 {
@@ -32,6 +38,8 @@ final class UsableMethodsTest extends TestCase
     private RecordingLogger $logger;
     private SecretEncryptor $encryptor;
     private UsableMethods $usable;
+    private InMemoryPasskeyStorage $passkeys;
+    private RequestStack $requests;
 
     protected function setUp(): void
     {
@@ -39,12 +47,16 @@ final class UsableMethodsTest extends TestCase
         $this->users = new InMemoryUserDirectory();
         $this->logger = new RecordingLogger();
         $this->encryptor = new SecretEncryptor(self::SECRET);
+        $this->passkeys = new InMemoryPasskeyStorage();
+        $this->requests = new RequestStack();
         $this->usable = new UsableMethods(
             $this->methods,
             $this->users,
             $this->encryptor,
             new AuditLogger($this->logger),
             self::SECRET,
+            $this->passkeys,
+            new RelyingPartyResolver($this->requests),
         );
     }
 
@@ -178,5 +190,62 @@ final class UsableMethodsTest extends TestCase
         static::assertStringNotContainsString('anna', strtolower($binding));
         static::assertTrue($this->usable->isUsable($method, 'anna@example.test'));
         static::assertFalse($this->usable->isUsable($method, 'other@example.test'));
+    }
+
+    private function addPasskey(string $id, string $rpId): MethodRecord
+    {
+        $method = $this->record($id, 'passkey', '');
+        $this->methods->insert($method);
+        $this->passkeys->insert(new PasskeyRecord($id, self::USER, 'cred-' . $id, 'PEM', $rpId, 0, null, [], $method->createdAt));
+
+        return $method;
+    }
+
+    private function request(string $url): void
+    {
+        $this->requests->push(Request::create($url));
+    }
+
+    public function testPasskeyOfTheCurrentHostIsUsable(): void
+    {
+        $this->request('https://admin.test/api');
+        $method = $this->addPasskey('p1', 'admin.test');
+
+        static::assertSame(MethodUsability::Usable, $this->usable->usability($method, null));
+        static::assertSame(['p1'], array_map(static fn (MethodRecord $m): string => $m->id, $this->usable->list(self::USER)));
+    }
+
+    /**
+     * R26 for passkeys: a passkey of another host cannot be offered here, but still counts as configured.
+     */
+    public function testPasskeyOnOtherHostIsConfiguredNotUsable(): void
+    {
+        $this->request('https://admin.test/api');
+        $method = $this->addPasskey('p1', 'staging.admin.test');
+
+        static::assertSame(MethodUsability::OtherHost, $this->usable->usability($method, null));
+        static::assertTrue(MethodUsability::OtherHost->isConfigured());
+        static::assertSame([], $this->usable->list(self::USER));
+        static::assertSame(['p1'], array_map(static fn (MethodRecord $m): string => $m->id, $this->usable->configured(self::USER)));
+    }
+
+    public function testPasskeyWithoutRequestIsOtherHost(): void
+    {
+        $method = $this->addPasskey('p1', 'admin.test');
+
+        static::assertSame(MethodUsability::OtherHost, $this->usable->usability($method, null));
+        static::assertSame([], $this->usable->list(self::USER));
+        static::assertCount(1, $this->usable->configured(self::USER));
+    }
+
+    public function testPasskeyOverPlainHttpOrWithoutCredentialRowIsOtherHost(): void
+    {
+        $this->request('http://admin.test/api');
+        $method = $this->addPasskey('p1', 'admin.test');
+        static::assertSame(MethodUsability::OtherHost, $this->usable->usability($method, null));
+
+        $this->requests->pop();
+        $this->request('https://admin.test/api');
+        static::assertSame(MethodUsability::OtherHost, $this->usable->usability($this->record('p2', 'passkey', ''), null));
     }
 }

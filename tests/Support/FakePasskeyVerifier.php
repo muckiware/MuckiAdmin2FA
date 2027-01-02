@@ -31,6 +31,12 @@ final class FakePasskeyVerifier implements PasskeyVerifier
     /** @var list<array{rpId: string, credentialId: string, publicKey: string, challenge: string}> */
     public array $assertionCalls = [];
 
+    /** @var list<array{rpId: string, userHandle: string, userName: string, exclude: list<string>, challenge: string}> */
+    public array $creationCalls = [];
+
+    /** @var list<array{rpId: string, clientDataJson: string, attestationObject: string, challenge: string}> */
+    public array $registrationCalls = [];
+
     public function creationOptions(
         RelyingParty $rp,
         string $userHandle,
@@ -39,6 +45,8 @@ final class FakePasskeyVerifier implements PasskeyVerifier
         array $excludeCredentialIds,
         string $challenge,
     ): array {
+        $this->creationCalls[] = ['rpId' => $rp->id, 'userHandle' => $userHandle, 'userName' => $userName, 'exclude' => $excludeCredentialIds, 'challenge' => $challenge];
+
         return ['rp' => ['id' => $rp->id], 'challenge' => $challenge];
     }
 
@@ -49,6 +57,7 @@ final class FakePasskeyVerifier implements PasskeyVerifier
 
     public function verifyRegistration(RelyingParty $rp, string $clientDataJson, string $attestationObject, string $challenge): PasskeyRegistration
     {
+        $this->registrationCalls[] = ['rpId' => $rp->id, 'clientDataJson' => $clientDataJson, 'attestationObject' => $attestationObject, 'challenge' => $challenge];
         if ($this->failure !== null) {
             throw $this->failure;
         }

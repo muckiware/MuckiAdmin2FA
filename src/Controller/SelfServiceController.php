@@ -14,6 +14,7 @@ namespace MuckiAdmin2FA\Controller;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Management\EmailEnrolment;
 use MuckiAdmin2FA\Management\ManagementException;
+use MuckiAdmin2FA\Management\PasskeyEnrolment;
 use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\TwoFactorManager;
 use MuckiAdmin2FA\Management\UserDirectory;
@@ -37,6 +38,7 @@ final class SelfServiceController extends AbstractTwoFactorController
         private readonly UserDirectory $users,
         private readonly EmailEnrolment $emailEnrolment,
         private readonly StatusReport $report,
+        private readonly PasskeyEnrolment $passkeyEnrolment,
     ) {
     }
 
@@ -130,6 +132,60 @@ final class SelfServiceController extends AbstractTwoFactorController
         }
 
         return $this->noStore(['recoveryCodes' => $codes]);
+    }
+
+    /**
+     * Starts a passkey registration (HTTPS only): publicKey options for navigator.credentials.create().
+     */
+    #[Route(
+        path: self::PREFIX . '/passkey',
+        name: self::NAME . 'passkey.start',
+        defaults: ['auth_required' => true],
+        methods: ['POST']
+    )]
+    public function startPasskey(Request $request, Context $context): JsonResponse
+    {
+        $this->requireUserVerified($request);
+
+        return $this->noStore($this->passkeyEnrolment->start($this->actorId($context)));
+    }
+
+    /**
+     * Body: name, client_data_json and attestation_object (base64url), transports (optional list of strings).
+     */
+    #[Route(
+        path: self::PREFIX . '/passkey/{methodId}/confirm',
+        name: self::NAME . 'passkey.confirm',
+        defaults: ['auth_required' => true],
+        methods: ['POST']
+    )]
+    public function confirmPasskey(string $methodId, Request $request, Context $context): JsonResponse
+    {
+        $this->requireUserVerified($request);
+        $body = $request->request->all();
+        $input = array_intersect_key($body, array_flip(['name', 'client_data_json', 'attestation_object', 'transports']));
+
+        return $this->noStore($this->passkeyEnrolment->confirm(
+            $this->actorId($context),
+            $this->validId($methodId),
+            $input,
+            EnrolmentContext::fromRequest($request, EnrolmentContext::VIA_PROFILE)
+        ));
+    }
+
+    #[Route(
+        path: self::PREFIX . '/passkey/{methodId}',
+        name: self::NAME . 'passkey.rename',
+        defaults: ['auth_required' => true],
+        methods: ['PATCH']
+    )]
+    public function renamePasskey(string $methodId, Request $request, Context $context): Response
+    {
+        $this->requireUserVerified($request);
+        $name = (string) $this->optionalNullableString($request, 'name');
+        $this->passkeyEnrolment->rename($this->actorId($context), $this->validId($methodId), $name);
+
+        return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
     #[Route(path: self::PREFIX . '/methods/{methodId}', name: self::NAME . 'method.remove', defaults: ['auth_required' => true], methods: ['DELETE'])]

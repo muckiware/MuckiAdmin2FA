@@ -28,6 +28,9 @@ use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserDirectory;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
+use MuckiAdmin2FA\Passkey\RelyingPartyResolver;
+use MuckiAdmin2FA\tests\Support\InMemoryPasskeyStorage;
+use Symfony\Component\HttpFoundation\RequestStack;
 use PHPUnit\Framework\TestCase;
 
 final class RequirementEvaluatorTest extends TestCase
@@ -76,7 +79,9 @@ final class RequirementEvaluatorTest extends TestCase
             $users ?? new InMemoryUserDirectory(),
             new SecretEncryptor(self::SECRET),
             new AuditLogger(new RecordingLogger()),
-            self::SECRET
+            self::SECRET,
+            new InMemoryPasskeyStorage(),
+            new RelyingPartyResolver(new RequestStack()),
         );
     }
 

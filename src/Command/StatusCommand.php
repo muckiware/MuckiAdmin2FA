@@ -11,6 +11,7 @@
  */
 namespace MuckiAdmin2FA\Command;
 
+use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Management\StatusReport;
 use MuckiAdmin2FA\Management\UserDirectory;
 use MuckiAdmin2FA\Management\UserInfo;
@@ -77,10 +78,7 @@ final class StatusCommand extends Command
             $s['inGrace'] => 'in Frist',
             default => 'nicht eingerichtet',
         };
-        $types = array_values(array_unique(array_map(
-            static fn (array $m): string => $m['usable'] ? $m['type'] : $m['type'] . ' (ungültig)',
-            $s['methods']
-        )));
+        $types = self::types($s['methods']);
 
         return [
             $user->username,
@@ -90,5 +88,30 @@ final class StatusCommand extends Command
             $s['exempt'] ? 'ja' : 'nein',
             $s['graceEndsAt'] === null ? '-' : substr($s['graceEndsAt'], 0, 10),
         ];
+    }
+
+    /**
+     * Passkeys as "passkey (N)": the CLI has no request (no relying party), so a passkey is never usable here but
+     * always configured; the other types are marked if unusable.
+     *
+     * @param list<array{type: string, usable: bool}> $methods
+     *
+     * @return list<string>
+     */
+    private static function types(array $methods): array
+    {
+        $types = [];
+        $passkeys = 0;
+        foreach ($methods as $m) {
+            if ($m['type'] === MethodType::Passkey->value) {
+                $types[$m['type']] = $m['type'] . ' (' . ++$passkeys . ')';
+
+                continue;
+            }
+            $label = $m['usable'] ? $m['type'] : $m['type'] . ' (ungültig)';
+            $types[$label] = $label;
+        }
+
+        return array_values($types);
     }
 }
