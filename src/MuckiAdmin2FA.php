@@ -14,6 +14,7 @@ namespace MuckiAdmin2FA;
 use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables;
 use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
+use MuckiAdmin2FA\Migration\Migration1798887660EmailMailTemplates;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 
@@ -47,13 +48,22 @@ class MuckiAdmin2FA extends Plugin
      */
     private function removeMailTemplates(Connection $connection): void
     {
-        $name = Migration1798801260EnrolmentMailTemplate::MAIL_TEMPLATE_TYPE;
-        $connection->executeStatement(
-            'DELETE `mail_template` FROM `mail_template`
-             JOIN `mail_template_type` ON `mail_template_type`.`id` = `mail_template`.`mail_template_type_id`
-             WHERE `mail_template_type`.`technical_name` = :name',
-            ['name' => $name]
-        );
-        $connection->executeStatement('DELETE FROM `mail_template_type` WHERE `technical_name` = :name', ['name' => $name]);
+        $names = [
+            Migration1798801260EnrolmentMailTemplate::MAIL_TEMPLATE_TYPE,
+            Migration1798887660EmailMailTemplates::EMAIL_CODE_TYPE,
+            Migration1798887660EmailMailTemplates::EMAIL_CHANGED_TYPE,
+        ];
+        foreach ($names as $name) {
+            $connection->executeStatement(
+                'DELETE `mail_template` FROM `mail_template`
+                 JOIN `mail_template_type` ON `mail_template_type`.`id` = `mail_template`.`mail_template_type_id`
+                 WHERE `mail_template_type`.`technical_name` = :name',
+                ['name' => $name]
+            );
+            $connection->executeStatement(
+                'DELETE FROM `mail_template_type` WHERE `technical_name` = :name',
+                ['name' => $name]
+            );
+        }
     }
 }

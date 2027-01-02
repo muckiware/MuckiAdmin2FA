@@ -36,6 +36,15 @@
         </mt-banner>
         {% endblock %}
 
+        {% block mucki_2fa_user_card_method_types %}
+        <p
+            v-if="methodTypesText"
+            class="mucki-2fa-user-card__method-types"
+        >
+            {{ $t('mucki-admin-2fa.userAdmin.methodTypes', { types: methodTypesText }) }}
+        </p>
+        {% endblock %}
+
         {% block mucki_2fa_user_card_last_enrolment %}
         <p
             v-if="lastEnrolmentText"

@@ -238,6 +238,36 @@ final class RepositoriesTest extends TestCase
         static::assertFalse($repository->markConsumed($id));
     }
 
+    public function testMethodDeleteUnconfirmedOnlyRemovesOwnPendingMethods(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pending = Uuid::randomHex();
+        $confirmed = Uuid::randomHex();
+        $repository->insert(new MethodRecord($pending, $this->userId, 'email', null, 'enc', null, null, null, $now));
+        $repository->insert(new MethodRecord($confirmed, $this->userId, 'totp', null, 'enc', $now, null, null, $now));
+
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, $confirmed), 'confirmed stays');
+        static::assertFalse($repository->deleteUnconfirmed(Uuid::randomHex(), $pending), 'foreign user');
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, Uuid::randomHex()));
+        static::assertTrue($repository->deleteUnconfirmed($this->userId, $pending));
+        static::assertFalse($repository->deleteUnconfirmed($this->userId, $pending), 'already gone');
+        static::assertNull($repository->find($this->userId, $pending));
+        static::assertNotNull($repository->find($this->userId, $confirmed));
+    }
+
+    public function testListUnconfirmedReturnsOnlyOwnPendingMethods(): void
+    {
+        $repository = new MethodRepository($this->connection, new Clock());
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $pending = Uuid::randomHex();
+        $repository->insert(new MethodRecord($pending, $this->userId, 'email', null, 'enc', null, null, null, $now));
+        $repository->insert(new MethodRecord(Uuid::randomHex(), $this->userId, 'totp', null, 'enc', $now, null, null, $now));
+
+        static::assertSame([$pending], array_map(static fn (MethodRecord $m): string => $m->id, $repository->listUnconfirmed($this->userId)));
+        static::assertSame([], $repository->listUnconfirmed(Uuid::randomHex()));
+    }
+
     public function testMethodMarkUsedRejectsOlderOrEqualStep(): void
     {
         $repository = new MethodRepository($this->connection, new Clock());
@@ -301,6 +331,180 @@ final class RepositoriesTest extends TestCase
 
         static::assertTrue($repository->markUsed($id));
         static::assertFalse($repository->markUsed($id));
+    }
+
+    public function testReserveEmailSendRespectsGapAndMax(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id, $hash] = $this->insertChallenge($repository, 'gap');
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+
+        for ($i = 0; $i < 5; ++$i) {
+            static::assertTrue($repository->reserveEmailSend($id, $t->modify('+' . ($i * 60) . ' seconds'), 60, 5), 'reservation ' . $i);
+        }
+        static::assertFalse($repository->reserveEmailSend($id, $t->modify('+600 seconds'), 60, 5), 'sixth exceeds max');
+        $found = $repository->findByTokenHash($hash);
+        static::assertSame(5, $found?->emailSendCount);
+        static::assertEquals($t->modify('+240 seconds'), $found->emailLastSentAt);
+
+        [$id2] = $this->insertChallenge($repository, 'gap2');
+        static::assertTrue($repository->reserveEmailSend($id2, $t, 60, 5));
+        static::assertFalse($repository->reserveEmailSend($id2, $t->modify('+59 seconds'), 60, 5), 'gap not respected');
+        static::assertTrue($repository->reserveEmailSend($id2, $t->modify('+60 seconds'), 60, 5));
+
+        [$consumed] = $this->insertChallenge($repository, 'gapcons');
+        $repository->markConsumed($consumed);
+        static::assertFalse($repository->reserveEmailSend($consumed, $t, 60, 5));
+    }
+
+    public function testConsumeEmailCodeIsSingleUseAndExpires(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id, $hash] = $this->insertChallenge($repository, 'code');
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $codeHash = hash('sha256', 'code');
+        $repository->storeEmailCode($id, $codeHash, $t->modify('+600 seconds'));
+
+        $found = $repository->findByTokenHash($hash);
+        static::assertSame($codeHash, $found?->emailCodeHash);
+        static::assertEquals($t->modify('+600 seconds'), $found->emailCodeExpiresAt);
+
+        static::assertFalse($repository->consumeEmailCode($id, hash('sha256', 'wrong'), $t));
+        static::assertTrue($repository->consumeEmailCode($id, $codeHash, $t->modify('+599 seconds')));
+        static::assertFalse($repository->consumeEmailCode($id, $codeHash, $t->modify('+599 seconds')), 'single use');
+        static::assertNull($repository->findByTokenHash($hash)?->emailCodeHash);
+
+        $repository->storeEmailCode($id, $codeHash, $t->modify('+600 seconds'));
+        static::assertFalse($repository->consumeEmailCode($id, $codeHash, $t->modify('+600 seconds')), 'expired');
+    }
+
+    public function testClearAndReleaseEmailSend(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id, $hash] = $this->insertChallenge($repository, 'clear');
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->reserveEmailSend($id, $t, 60, 5);
+        $repository->storeEmailCode($id, 'h', $t->modify('+600 seconds'));
+
+        $repository->clearEmailCode($id);
+        $repository->releaseEmailSend($id);
+        $found = $repository->findByTokenHash($hash);
+        static::assertNull($found?->emailCodeHash);
+        static::assertNull($found->emailCodeExpiresAt);
+        static::assertSame(0, $found->emailSendCount);
+        static::assertEquals($t, $found->emailLastSentAt, 'gap is kept');
+
+        $repository->releaseEmailSend($id);
+        static::assertSame(0, $repository->findByTokenHash($hash)?->emailSendCount, 'never below zero');
+    }
+
+    public function testFindOpenByPendingMethodIgnoresConsumed(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'pending');
+        $methodId = Uuid::randomHex();
+        static::assertNull($repository->findOpenByPendingMethod($this->userId, $methodId));
+
+        $repository->setPendingMethod($id, $methodId);
+        static::assertSame($id, $repository->findOpenByPendingMethod($this->userId, $methodId)?->id);
+        static::assertNull($repository->findOpenByPendingMethod(Uuid::randomHex(), $methodId), 'other user');
+
+        $repository->markConsumed($id);
+        static::assertNull($repository->findOpenByPendingMethod($this->userId, $methodId));
+    }
+
+    public function testFindByIdReturnsRecordWithEmailCounters(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'byid');
+        static::assertNull($repository->findById(Uuid::randomHex()));
+
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->reserveEmailSend($id, $t, 60, 5);
+
+        $found = $repository->findById($id);
+        static::assertSame($id, $found?->id);
+        static::assertSame(1, $found->emailSendCount);
+        static::assertEquals($t, $found->emailLastSentAt);
+    }
+
+    public function testUndoEmailReservationRestoresCountAndLastSentAt(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'undo');
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->reserveEmailSend($id, $t, 60, 5);
+        $repository->reserveEmailSend($id, $t->modify('+60 seconds'), 60, 5);
+
+        $repository->undoEmailReservation($id, $t);
+        $found = $repository->findById($id);
+        static::assertSame(1, $found?->emailSendCount);
+        static::assertEquals($t, $found->emailLastSentAt);
+
+        $repository->undoEmailReservation($id, null);
+        $found = $repository->findById($id);
+        static::assertSame(0, $found?->emailSendCount);
+        static::assertNull($found->emailLastSentAt);
+
+        $repository->undoEmailReservation($id, null);
+        static::assertSame(0, $repository->findById($id)?->emailSendCount, 'floor 0');
+    }
+
+    public function testUserReserveEmailSendSlidingHour(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+
+        for ($i = 0; $i < 10; ++$i) {
+            static::assertTrue($repository->reserveEmailSend($this->userId, $t->modify('+' . ($i * 61) . ' seconds'), 60, 10), 'reservation ' . $i);
+        }
+        $state = $repository->get($this->userId);
+        static::assertSame(10, $state->emailWindowCount);
+        static::assertEquals($t, $state->emailWindowStartedAt);
+        static::assertEquals($t->modify('+549 seconds'), $state->emailLastSentAt);
+
+        static::assertFalse($repository->reserveEmailSend($this->userId, $t->modify('+610 seconds'), 60, 10), 'eleventh');
+        static::assertFalse($repository->reserveEmailSend($this->userId, $t->modify('+3599 seconds'), 60, 10));
+        static::assertTrue($repository->reserveEmailSend($this->userId, $t->modify('+3600 seconds'), 60, 10), 'window expired');
+        $state = $repository->get($this->userId);
+        static::assertSame(1, $state->emailWindowCount);
+        static::assertEquals($t->modify('+3600 seconds'), $state->emailWindowStartedAt);
+        static::assertFalse($repository->reserveEmailSend($this->userId, $t->modify('+3630 seconds'), 60, 10), '30 s after the last');
+    }
+
+    public function testUserReleaseEmailSendKeepsGapAndRestoresBudget(): void
+    {
+        $repository = new UserStateRepository($this->connection, new Clock());
+        $t = new \DateTimeImmutable('2026-06-15 12:00:00', new \DateTimeZone('UTC'));
+        $repository->releaseEmailSend($this->userId);
+        static::assertSame(0, $repository->get($this->userId)->emailWindowCount, 'no row: no-op');
+
+        static::assertTrue($repository->reserveEmailSend($this->userId, $t, 60, 10));
+        $repository->releaseEmailSend($this->userId);
+
+        $state = $repository->get($this->userId);
+        static::assertSame(0, $state->emailWindowCount);
+        static::assertEquals($t, $state->emailLastSentAt);
+        static::assertEquals($t, $state->emailWindowStartedAt);
+        static::assertFalse($repository->reserveEmailSend($this->userId, $t->modify('+30 seconds'), 60, 10));
+        static::assertTrue($repository->reserveEmailSend($this->userId, $t->modify('+60 seconds'), 60, 10));
+
+        $repository->releaseEmailSend($this->userId);
+        $repository->releaseEmailSend($this->userId);
+        static::assertSame(0, $repository->get($this->userId)->emailWindowCount, 'floor 0');
+    }
+
+    /**
+     * @return array{0: string, 1: string} challenge id and token hash
+     */
+    private function insertChallenge(ChallengeRepository $repository, string $token): array
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $id = Uuid::randomHex();
+        $hash = hash('sha256', $token);
+        $repository->insert(new ChallengeRecord($id, $hash, $this->userId, 'administration', ['write'], 'login', null, 0, $now->modify('+5 minutes'), null, $now));
+
+        return [$id, $hash];
     }
 
     private function userRepository(): EntityRepository

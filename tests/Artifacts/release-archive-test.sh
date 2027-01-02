@@ -19,7 +19,7 @@ readonly PACKAGE=muckiware/admin-2fa-plugin
 readonly ADMIN=src/Resources/public/administration
 readonly BUNDLE_BASE=/bundles/muckiadmin2fa/administration/
 # Anchored at the plugin folder (after stripping MuckiAdmin2FA/).
-readonly FORBIDDEN='^(tests|\.github|docs|bin|node_modules|var|\.superpowers)(/|$)|(^|/)node_modules/|(^|/)\.env($|\.)|(^|/)composer\.lock$|(^|/)\.DS_Store$|(^|/)\.phpunit\.result\.cache$|^(phpunit(\.unit)?\.xml(\.dist)?|phpstan\.neon|CLAUDE\.md|\.gitignore|\.gitattributes)$'
+readonly FORBIDDEN='^src/Resources/config/services_test\.|^(tests|\.github|docs|bin|node_modules|var|\.superpowers)(/|$)|(^|/)node_modules/|(^|/)\.env($|\.)|(^|/)composer\.lock$|(^|/)\.DS_Store$|(^|/)\.phpunit\.result\.cache$|^(phpunit(\.unit)?\.xml(\.dist)?|phpstan\.neon|CLAUDE\.md|\.gitignore|\.gitattributes)$'
 readonly REQUIRED="composer.json
 README.md
 CHANGELOG.md

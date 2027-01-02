@@ -12,10 +12,14 @@
 namespace MuckiAdmin2FA\tests\Integration\OAuth;
 
 use League\OAuth2\Server\Exception\OAuthServerException;
+use MuckiAdmin2FA\Email\CodeMailFailureSubscriber;
 use MuckiAdmin2FA\OAuth\ExternalTokenRemover;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Api\OAuth\ClientRepository;
+use Shopware\Core\Content\Mail\Subscriber\FailedMessageSubscriber;
 use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
+use Symfony\Component\Mailer\Event\FailedMessageEvent;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 
 /**
  * Drift guard for the container wiring (complements the unit-level CoreDriftTest):
@@ -23,6 +27,8 @@ use Shopware\Core\Framework\Test\TestCaseBase\KernelTestBehaviour;
  *   renamed core service would silently switch the 6.7 removeExternalToken step off.
  * - ClientRepository lets the administration client use only "password"/"refresh_token". TwoFactorGrant therefore
  *   validates the client as "password"; if the core starts accepting other grants, re-check that decision.
+ * - CodeMailer sends through the service "mailer.transports" (bypassing the async Mailer); it must exist and be a
+ *   transport, and CodeMailFailureSubscriber must be registered on the real dispatcher before the core subscriber.
  */
 final class CoreWiringDriftTest extends TestCase
 {
@@ -59,5 +65,31 @@ final class CoreWiringDriftTest extends TestCase
             $valid = false;
         }
         static::assertFalse($valid);
+    }
+
+    public function testMailerTransportsServiceIsATransport(): void
+    {
+        static::assertTrue($this->getContainer()->has('mailer.transports'));
+        static::assertInstanceOf(TransportInterface::class, $this->getContainer()->get('mailer.transports'));
+    }
+
+    public function testCodeMailFailureSubscriberRunsBeforeTheCoreSubscriber(): void
+    {
+        $dispatcher = $this->getContainer()->get('event_dispatcher');
+        $ours = null;
+        $core = null;
+        foreach ($dispatcher->getListeners(FailedMessageEvent::class) as $listener) {
+            $object = \is_array($listener) ? $listener[0] : null;
+            if ($object instanceof CodeMailFailureSubscriber) {
+                $ours = $dispatcher->getListenerPriority(FailedMessageEvent::class, $listener);
+            }
+            if ($object instanceof FailedMessageSubscriber) {
+                $core = $dispatcher->getListenerPriority(FailedMessageEvent::class, $listener);
+            }
+        }
+
+        static::assertSame(CodeMailFailureSubscriber::PRIORITY, $ours);
+        static::assertNotNull($core, 'core FailedMessageSubscriber is registered');
+        static::assertGreaterThan($core, $ours);
     }
 }

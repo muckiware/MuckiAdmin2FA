@@ -34,11 +34,16 @@ final readonly class ChallengeService
     /**
      * @param list<string> $scopes
      */
-    public function issue(string $userId, string $clientId, array $scopes, string $purpose): IssuedChallenge
-    {
+    public function issue(
+        string $userId,
+        string $clientId,
+        array $scopes,
+        string $purpose,
+        int $ttlSeconds = Defaults::CHALLENGE_TTL_SECONDS,
+    ): IssuedChallenge {
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $now = $this->clock->now();
-        $expiresAt = $now->modify('+' . Defaults::CHALLENGE_TTL_SECONDS . ' seconds');
+        $expiresAt = $now->modify('+' . $ttlSeconds . ' seconds');
 
         $this->storage->insert(new ChallengeRecord(
             Uuid::randomHex(),
@@ -78,7 +83,7 @@ final readonly class ChallengeService
             throw new ChallengeException(ChallengeException::EXPIRED);
         }
 
-        return new Challenge($row->id, $row->userId, $row->clientId, $row->scopes, $row->purpose, $row->pendingMethodId);
+        return new Challenge($row->id, $row->userId, $row->clientId, $row->scopes, $row->purpose, $row->pendingMethodId, $row->expiresAt);
     }
 
     /**

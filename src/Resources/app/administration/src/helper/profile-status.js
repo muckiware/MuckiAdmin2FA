@@ -1,7 +1,7 @@
 /**
  * Pure helpers for the profile tab and the post-login hint. They only read the answer of
  * GET /_action/mucki-admin-2fa/me: {policy, configured, methods, recoveryRemaining, inGrace, graceEndsAt,
- * setupRequired, exempt}.
+ * setupRequired, exempt, emailSetupAllowed}. methods[]: {id, type, name, usable, emailHint (e-mail only), ...}.
  */
 export const POLICY_OFF = 'off';
 export const POLICY_OPTIONAL = 'optional';
@@ -12,6 +12,9 @@ export const STATE_ACTIVE = 'active';
 export const STATE_SETUP_REQUIRED = 'setupRequired';
 export const STATE_GRACE = 'grace';
 export const STATE_NOT_CONFIGURED = 'notConfigured';
+
+export const METHOD_TOTP = 'totp';
+export const METHOD_EMAIL = 'email';
 
 /**
  * State of the status card. Exempt wins: for a service account the password grant never asks for a factor,
@@ -79,4 +82,28 @@ export function formatDate(value) {
     } catch {
         return '';
     }
+}
+
+/**
+ * The user's e-mail method (at most one confirmed), or null.
+ */
+export function emailMethodOf(status) {
+    const methods = Array.isArray(status?.methods) ? status.methods : [];
+
+    return methods.find((method) => method?.type === METHOD_EMAIL) ?? null;
+}
+
+/**
+ * A method without the usable flag (older server answer) counts as usable.
+ */
+export function isMethodUsable(method) {
+    return method?.usable !== false;
+}
+
+/**
+ * Whether the profile may offer the e-mail setup (or its re-confirmation). Computed by the server
+ * (enabledMethods, allowEmailOnly, other usable method, address present); never recomputed here.
+ */
+export function emailSetupAllowed(status) {
+    return status?.emailSetupAllowed === true;
 }

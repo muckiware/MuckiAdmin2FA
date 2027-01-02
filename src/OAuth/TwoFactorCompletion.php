@@ -19,6 +19,7 @@ use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Email\SupersededEmailMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
 use MuckiAdmin2FA\Factor\LoginLockout;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
@@ -42,6 +43,7 @@ final readonly class TwoFactorCompletion
         private AuditLogger $audit,
         private RequestStack $requestStack,
         private EnrolmentNotification $enrolmentNotification,
+        private SupersededEmailMethods $superseded,
     ) {
     }
 
@@ -55,11 +57,11 @@ final readonly class TwoFactorCompletion
         $this->challenges->consume($c);
         $this->lockout->reset($c->userId);
         // Only a real factor becomes preferred; a recovery code is an emergency exit.
-        if ($method === MethodType::Totp->value) {
+        if (in_array($method, [MethodType::Totp->value, MethodType::Email->value], true)) {
             $this->states->setPreferredMethod($c->userId, $method);
         }
         if ($c->purpose === Defaults::PURPOSE_SETUP) {
-            $this->finishSetup($c->userId, $method);
+            $this->finishSetup($c, $method);
         }
         if ($rememberDevice) {
             $this->rememberDevice($c->userId);
@@ -81,12 +83,16 @@ final readonly class TwoFactorCompletion
     }
 
     /**
-     * The pending method was confirmed by FactorVerifier; the first set of recovery codes replaces any old one.
+     * The pending method was confirmed by FactorVerifier; the first set of recovery codes replaces any old one. A new
+     * e-mail method replaces the user's unusable ones (address changed, undecryptable).
      */
-    private function finishSetup(string $userId, string $method): void
+    private function finishSetup(Challenge $c, string $method): void
     {
-        $this->extras->setRecoveryCodes($this->recovery->regenerate($userId));
-        $this->audit->log(AuditEvent::MethodAdded, $this->fields($userId, $method));
+        $this->extras->setRecoveryCodes($this->recovery->regenerate($c->userId));
+        $this->audit->log(AuditEvent::MethodAdded, $this->fields($c->userId, $method));
+        if ($method === MethodType::Email->value && $c->pendingMethodId !== null) {
+            $this->superseded->removeAfterConfirm($c->userId, $c->pendingMethodId);
+        }
     }
 
     private function rememberDevice(string $userId): void

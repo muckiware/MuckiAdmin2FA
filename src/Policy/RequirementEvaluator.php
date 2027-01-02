@@ -12,7 +12,7 @@
 namespace MuckiAdmin2FA\Policy;
 
 use MuckiAdmin2FA\Core\Policy;
-use MuckiAdmin2FA\Persistence\MethodStorage;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\Service\Settings;
@@ -25,7 +25,7 @@ final readonly class RequirementEvaluator
     public function __construct(
         private Settings $settings,
         private Clock $clock,
-        private MethodStorage $methods,
+        private UsableMethods $methods,
         private UserStateStorage $states,
     ) {
     }
@@ -54,8 +54,9 @@ final readonly class RequirementEvaluator
             return Requirement::NotRequired;
         }
 
-        // Any confirmed method counts, even if its type is no longer in enabledMethods.
-        if ($this->methods->listConfirmed($userId) !== []) {
+        // Any configured method counts, even if its type is no longer in enabledMethods. R26: an undecryptable e-mail
+        // method counts too (recovery code / reset), only an address change makes a method not count.
+        if ($this->methods->configured($userId) !== []) {
             return Requirement::Challenge;
         }
 

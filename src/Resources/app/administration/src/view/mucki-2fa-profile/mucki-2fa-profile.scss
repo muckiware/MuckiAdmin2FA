@@ -39,6 +39,22 @@
         color: var(--color-text-secondary-default, #52667a);
     }
 
+    &__method-unusable {
+        display: inline-block;
+        margin-top: 4px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--color-text-critical-default, #c20017);
+        background: var(--color-background-critical-default, #fff0f0);
+    }
+
+    &__actions-cell .mt-button + .mt-button,
+    &__add-email {
+        margin-left: 8px;
+    }
+
     &__empty,
     &__hint,
     &__recovery-remaining {

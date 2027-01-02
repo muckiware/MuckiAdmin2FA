@@ -12,9 +12,11 @@
             <file>tests/Totp/QrCodeRendererTest.php</file>
             <file>tests/Recovery/RecoveryCodeServiceTest.php</file>
             <file>tests/Policy/RequirementEvaluatorTest.php</file>
+            <file>tests/Policy/SetupMethodOfferTest.php</file>
             <file>tests/Device/TrustedDeviceServiceTest.php</file>
             <file>tests/Factor/LoginLockoutTest.php</file>
             <file>tests/Challenge/ChallengeServiceTest.php</file>
+            <file>tests/Support/InMemoryEmailStorageParityTest.php</file>
             <file>tests/Factor/FactorVerifierTest.php</file>
             <file>tests/OAuth/LoginGateTest.php</file>
             <file>tests/OAuth/TwoFactorRequiredExceptionTest.php</file>
@@ -27,8 +29,19 @@
             <file>tests/OAuth/TwoFactorCompletionTest.php</file>
             <file>tests/OAuth/TwoFactorGrantUnitTest.php</file>
             <file>tests/Management/TwoFactorManagerTest.php</file>
+            <file>tests/Management/EmailEnrolmentTest.php</file>
+            <file>tests/Management/ManagementExceptionTest.php</file>
             <file>tests/Twig/AdminBundleAssetsExtensionTest.php</file>
             <file>tests/Enrolment/EnrolmentNotifierTest.php</file>
+            <file>tests/Email/EmailAddressTest.php</file>
+            <file>tests/Email/EmailCodeHasherTest.php</file>
+            <file>tests/Email/SendLimiterTest.php</file>
+            <file>tests/Email/CodeMailerTest.php</file>
+            <file>tests/Email/CodeMailFailureSubscriberTest.php</file>
+            <file>tests/Email/MailTransportTest.php</file>
+            <file>tests/Email/UsableMethodsTest.php</file>
+            <file>tests/Email/EmailCodeServiceTest.php</file>
+            <file>tests/Email/EmailChangeNotifierTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

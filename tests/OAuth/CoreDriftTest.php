@@ -17,10 +17,17 @@ use League\OAuth2\Server\ResponseTypes\ResponseTypeInterface;
 use MuckiAdmin2FA\OAuth\GrantRegistrar;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
+use MuckiAdmin2FA\Email\CodeMailFailureSubscriber;
+use Shopware\Core\Content\Mail\Service\MailSender;
+use Shopware\Core\Content\Mail\Subscriber\FailedMessageSubscriber;
+use Shopware\Core\Framework\Adapter\Twig\StringTemplateRenderer;
 use Shopware\Core\Framework\Api\Controller\AuthController;
+use Shopware\Core\Framework\Context;
+use Shopware\Core\Maintenance\Staging\Event\SetupStagingEvent;
 use Shopware\Core\Framework\Api\EventListener\Authentication\ApiAuthenticationListener;
 use Shopware\Core\Framework\RateLimiter\RateLimiter;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Mailer\Event\FailedMessageEvent;
 
 /**
  * Drift guard (spec §5.1): the plugin mirrors @internal core code instead of decorating it. These tests fail as soon
@@ -30,7 +37,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * - the core "password" grant (6.6 League PasswordGrant, 6.7 ShopwarePasswordGrantType) and what it does before
  *   issuing tokens (6.7: UserService::removeExternalToken, mirrored by ExternalTokenRemover);
  * - the League methods TwoFactorPasswordGrant/TwoFactorGrant override or call;
- * - the rate-limiter keys AuthController::token builds and resets (mirrored by OAuthRateLimitResetter).
+ * - the rate-limiter keys AuthController::token builds and resets (mirrored by OAuthRateLimitResetter);
+ * - the core mail pieces CodeMailer mirrors (config keys of MailSender/staging, StringTemplateRenderer::render) and
+ *   the core FailedMessageSubscriber that CodeMailFailureSubscriber must run before.
  * Unit level (reflection and core source only), so it runs in every CI combination.
  */
 final class CoreDriftTest extends TestCase
@@ -116,6 +125,35 @@ final class CoreDriftTest extends TestCase
         static::assertStringContainsString("\$combinedKey=\$usernameKey.'-'.\$clientIpKey;", $token);
         static::assertStringContainsString('$this->rateLimiter->resetIfConfigured(RateLimiter::OAUTH_USER,$usernameKey);', $token);
         static::assertStringContainsString('$this->rateLimiter->resetIfConfigured(RateLimiter::OAUTH_CLIENT,$clientIpKey);', $token);
+    }
+
+    /**
+     * CodeMailFailureSubscriber (priority 100) stops the event for code mails before the core writes log_entry.
+     */
+    public function testCoreFailedMessageSubscriberRunsAfterOurs(): void
+    {
+        static::assertSame([FailedMessageEvent::class => 'logEvent'], FailedMessageSubscriber::getSubscribedEvents());
+        static::assertGreaterThan(0, CodeMailFailureSubscriber::PRIORITY);
+    }
+
+    /**
+     * CodeMailer reads these keys itself instead of going through MailSender (which is bypassed on purpose).
+     */
+    public function testMailConfigKeysCodeMailerMirrors(): void
+    {
+        static::assertSame('core.mailerSettings.disableDelivery', MailSender::DISABLE_MAIL_DELIVERY);
+        static::assertSame('core.staging', SetupStagingEvent::CONFIG_FLAG);
+    }
+
+    public function testStringTemplateRendererSignature(): void
+    {
+        $render = new \ReflectionMethod(StringTemplateRenderer::class, 'render');
+
+        static::assertSame(
+            ['string', 'array', Context::class, 'bool'],
+            array_map(static fn (\ReflectionParameter $p): string => (string) $p->getType(), $render->getParameters())
+        );
+        static::assertSame('string', (string) $render->getReturnType());
     }
 
     private static function is67(): bool

@@ -21,7 +21,9 @@ use MuckiAdmin2FA\OAuth\LoginGate;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Service\Settings;
+use MuckiAdmin2FA\tests\Support\EmailCodeFixture;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
@@ -29,18 +31,22 @@ use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
 use MuckiAdmin2FA\tests\Support\MutableClock;
 use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 final class LoginGateTest extends TestCase
 {
     private const USER = '0123456789abcdef0123456789abcdef';
     private const OTHER = 'fedcba9876543210fedcba9876543210';
     private const CLIENT = 'administration';
+    private const EMAIL = 'anna@example.test';
 
     private MutableClock $clock;
     private InMemoryMethodStorage $methods;
     private InMemoryUserStateStorage $states;
     private InMemoryChallengeStorage $challenges;
     private InMemoryTrustedDeviceStorage $devices;
+    private RecordingLogger $logger;
+    private EmailCodeFixture $email;
 
     protected function setUp(): void
     {
@@ -49,29 +55,58 @@ final class LoginGateTest extends TestCase
         $this->states = new InMemoryUserStateStorage();
         $this->challenges = new InMemoryChallengeStorage();
         $this->devices = new InMemoryTrustedDeviceStorage();
+        $this->logger = new RecordingLogger();
+        $this->email = new EmailCodeFixture($this->challenges, $this->states, $this->clock, new AuditLogger($this->logger));
+        $this->email->addUser(self::USER, self::EMAIL);
     }
 
     /**
      * @param list<MethodType> $enabled
      */
-    private function settings(Policy $policy, array $enabled = [MethodType::Totp], int $graceDays = 7): Settings
-    {
+    private function settings(
+        Policy $policy,
+        array $enabled = [MethodType::Totp],
+        int $graceDays = 7,
+        bool $emailOnly = false,
+    ): Settings {
         $settings = $this->createMock(Settings::class);
         $settings->method('getPolicy')->willReturn($policy);
         $settings->method('getGracePeriodDays')->willReturn($graceDays);
         $settings->method('getRememberDeviceDays')->willReturn(30);
         $settings->method('getEnabledMethods')->willReturn($enabled);
+        $settings->method('isEmailOnlyAllowed')->willReturn($emailOnly);
 
         return $settings;
     }
 
+    private function systemConfig(): SystemConfigService
+    {
+        $config = $this->createMock(SystemConfigService::class);
+        $config->method('get')->willReturnCallback(
+            static fn (string $key): mixed => $key === 'core.basicInformation.email' ? 'shop@example.test' : null
+        );
+
+        return $config;
+    }
+
     private function gate(Settings $settings): LoginGate
     {
-        $evaluator = new RequirementEvaluator($settings, $this->clock, $this->methods, $this->states);
+        $usable = $this->email->usableMethods($this->methods);
+        $evaluator = new RequirementEvaluator($settings, $this->clock, $usable, $this->states);
         $devices = new TrustedDeviceService($settings, $this->clock, $this->devices);
-        $challenges = new ChallengeService($this->challenges, $this->clock, new AuditLogger(new RecordingLogger()));
+        $challenges = new ChallengeService($this->challenges, $this->clock, new AuditLogger($this->logger));
 
-        return new LoginGate($evaluator, $devices, $challenges, $settings, $this->methods, $this->states);
+        return new LoginGate(
+            $evaluator,
+            $devices,
+            $challenges,
+            $settings,
+            $usable,
+            $this->states,
+            $this->email->service($this->systemConfig()),
+            new AuditLogger($this->logger),
+            new SetupMethodOffer($settings),
+        );
     }
 
     private function addConfirmedMethod(string $type = 'totp', string $id = 'm1'): void
@@ -228,5 +263,189 @@ final class LoginGateTest extends TestCase
 
         static::assertTrue($d->issueToken);
         static::assertNotNull($this->states->get(self::USER)->graceStartedAt);
+    }
+
+    private function addEmailMethod(string $address = self::EMAIL, string $id = 'e1'): void
+    {
+        $this->methods->insert($this->email->emailMethod($id, self::USER, $address));
+    }
+
+    private function expireGrace(): void
+    {
+        $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
+    }
+
+    public function testTotpAndEmailOffersBothWithHintAndSendsNoMail(): void
+    {
+        $this->addConfirmedMethod('totp', 'm1');
+        $this->addEmailMethod();
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional, [MethodType::Totp, MethodType::Email])));
+
+        static::assertFalse($d->issueToken);
+        static::assertSame(['totp', 'email'], $d->methods);
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertNull($d->email, 'no automatic send when another method exists');
+        static::assertSame([], $this->email->transport->sent);
+    }
+
+    public function testEmailAsOnlyMethodSendsTheCodeAutomatically(): void
+    {
+        $this->addEmailMethod();
+        $this->states->save(new UserState(self::USER, null, 'email', false, null, null, 0, null, null));
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional)));
+
+        static::assertSame(['email'], $d->methods);
+        static::assertSame('email', $d->preferredMethod);
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertNotNull($d->email);
+        static::assertSame('sent', $d->email->status);
+        static::assertSame(60, $d->email->resendIn);
+        static::assertCount(1, $this->email->transport->sent);
+        $row = array_values($this->challenges->rows)[0];
+        static::assertSame('login', $row->purpose);
+        static::assertNotNull($row->emailCodeHash, 'the code belongs to the new login challenge');
+        static::assertFalse($this->logger->has((string) $this->email->lastCode()));
+    }
+
+    /**
+     * Review Focus 1: a second password login within 60 s must not send a second mail.
+     */
+    public function testSecondLoginWithin60SecondsIsThrottled(): void
+    {
+        $this->addEmailMethod();
+        $gate = $this->gate($this->settings(Policy::Optional));
+        static::assertSame('sent', $this->decide($gate)->email?->status);
+
+        $this->clock->current = $this->clock->current->modify('+20 seconds');
+        $d = $this->decide($gate);
+
+        static::assertNotNull($d->email);
+        static::assertSame('throttled', $d->email->status);
+        static::assertSame(40, $d->email->resendIn);
+        static::assertGreaterThan(0, $d->email->resendIn);
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertCount(1, $this->email->transport->sent, 'no second mail');
+        static::assertCount(2, $this->challenges->rows);
+    }
+
+    public function testFailedAutomaticSendIsReported(): void
+    {
+        $this->addEmailMethod();
+        $this->email->transport->failure = new \RuntimeException('smtp down');
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional)));
+
+        static::assertSame('failed', $d->email?->status);
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertSame([], $this->email->transport->sent);
+    }
+
+    /**
+     * A correct password never turns into a 500 because of the e-mail side.
+     */
+    public function testThrowingAutomaticSendStillAnswersWithTheChallenge(): void
+    {
+        $this->addEmailMethod();
+        $this->challenges->storeEmailCodeFailure = new \RuntimeException('db gone for ' . self::EMAIL);
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional)));
+
+        static::assertFalse($d->issueToken);
+        static::assertNotNull($d->challenge);
+        static::assertSame(['email'], $d->methods);
+        static::assertSame('failed', $d->email?->status);
+        static::assertSame(60, $d->email?->resendIn, '0 would tell the UI to start a new login');
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertSame([], $this->email->transport->sent);
+        static::assertTrue($this->logger->has(
+            'error: [MuckiAdmin2FA] email_code_failed user=' . self::USER . ' reason=RuntimeException'
+        ));
+        static::assertFalse($this->logger->has(self::EMAIL));
+        static::assertFalse($this->logger->has('db gone'));
+    }
+
+    /**
+     * Review Focus 2: an e-mail method whose address changed (e.g. direct SQL) is not offered.
+     */
+    public function testEmailMethodWithChangedAddressIsNotOffered(): void
+    {
+        $this->addConfirmedMethod('totp', 'm1');
+        $this->addEmailMethod('old@example.test');
+
+        $d = $this->decide($this->gate($this->settings(Policy::Optional, [MethodType::Totp, MethodType::Email])));
+
+        static::assertSame(['totp'], $d->methods);
+        static::assertNull($d->emailHint);
+        static::assertNull($d->email);
+        static::assertSame([], $this->email->transport->sent);
+    }
+
+    /**
+     * Review Focus 2: with only the stale e-mail method a user under policy "required" must set up again.
+     */
+    public function testOnlyStaleEmailMethodLeadsToSetupRequired(): void
+    {
+        $this->addEmailMethod('old@example.test');
+        $this->expireGrace();
+
+        $d = $this->decide($this->gate($this->settings(Policy::Required, [MethodType::Totp, MethodType::Email])));
+
+        static::assertTrue($d->setupRequired);
+        static::assertSame(['totp'], $d->methods);
+        static::assertSame([], $this->email->transport->sent);
+    }
+
+    /**
+     * Review Focus 5: only e-mail enabled, allowEmailOnly off → a forced setup offers TOTP.
+     */
+    public function testSetupWithOnlyEmailEnabledAndEmailOnlyForbiddenOffersTotp(): void
+    {
+        $this->expireGrace();
+        $gate = $this->gate($this->settings(Policy::Required, [MethodType::Email], 7, false));
+
+        $d = $this->decide($gate);
+
+        static::assertTrue($d->setupRequired);
+        static::assertSame(['totp'], $d->methods);
+        static::assertSame(['totp'], $gate->offeredSetupMethods());
+        static::assertNull($d->emailHint);
+        static::assertSame([], $this->email->transport->sent, 'a setup challenge never sends automatically');
+    }
+
+    public function testSetupWithEmailOnlyAllowedOffersEmail(): void
+    {
+        $this->expireGrace();
+
+        $d = $this->decide($this->gate($this->settings(Policy::Required, [MethodType::Email], 7, true)));
+
+        static::assertTrue($d->setupRequired);
+        static::assertSame(['email'], $d->methods);
+        static::assertSame('a***@example.test', $d->emailHint);
+        static::assertNull($d->email);
+        static::assertSame([], $this->email->transport->sent);
+    }
+
+    /**
+     * @param list<MethodType> $enabled
+     * @param list<string> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('offeredSetupMethodsProvider')]
+    public function testOfferedSetupMethods(array $enabled, bool $emailOnly, array $expected): void
+    {
+        static::assertSame($expected, $this->gate($this->settings(Policy::Required, $enabled, 7, $emailOnly))->offeredSetupMethods());
+    }
+
+    /**
+     * @return iterable<string, array{list<MethodType>, bool, list<string>}>
+     */
+    public static function offeredSetupMethodsProvider(): iterable
+    {
+        yield 'both, email only forbidden' => [[MethodType::Totp, MethodType::Email], false, ['totp']];
+        yield 'both, email only allowed' => [[MethodType::Totp, MethodType::Email], true, ['totp', 'email']];
+        yield 'email first, allowed' => [[MethodType::Email, MethodType::Totp], true, ['email', 'totp']];
+        yield 'not implemented only' => [[MethodType::Webauthn], true, ['totp']];
+        yield 'email only, forbidden' => [[MethodType::Email], false, ['totp']];
     }
 }

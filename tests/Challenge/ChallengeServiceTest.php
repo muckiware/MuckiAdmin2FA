@@ -70,6 +70,24 @@ final class ChallengeServiceTest extends TestCase
         static::assertEquals($issued->expiresAt, $row->expiresAt);
     }
 
+    public function testIssueUsesGivenTtl(): void
+    {
+        $issued = $this->service->issue(self::USER, 'administration', ['write'], 'profile', 600);
+
+        static::assertEquals($this->clock->current->modify('+600 seconds'), $issued->expiresAt);
+        static::assertEquals($issued->expiresAt, array_values($this->storage->rows)[0]->expiresAt);
+        static::assertSame('profile', array_values($this->storage->rows)[0]->purpose);
+    }
+
+    public function testResolveExposesExpiresAt(): void
+    {
+        $issued = $this->service->issue(self::USER, 'administration', ['write'], 'login');
+
+        $c = $this->service->resolve($issued->token, 'administration');
+
+        static::assertEquals($issued->expiresAt, $c->expiresAt);
+    }
+
     public function testTokenIsUrlSafe(): void
     {
         $tokens = [];

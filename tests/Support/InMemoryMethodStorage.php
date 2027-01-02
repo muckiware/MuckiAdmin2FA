@@ -27,6 +27,9 @@ final class InMemoryMethodStorage implements MethodStorage
     /** Simulates a parallel request that confirms the method right before our conditional UPDATE. */
     public bool $loseNextConfirm = false;
 
+    /** Simulates a parallel grant that confirms the method right before our conditional DELETE. */
+    public bool $confirmRightBeforeNextDeleteUnconfirmed = false;
+
     /** @param list<MethodRecord> $records */
     public function __construct(array $records = [], private readonly ?Clock $clock = null)
     {
@@ -40,6 +43,14 @@ final class InMemoryMethodStorage implements MethodStorage
         return array_values(array_filter(
             $this->rows,
             static fn (MethodRecord $r): bool => $r->userId === $userId && $r->confirmedAt !== null
+        ));
+    }
+
+    public function listUnconfirmed(string $userId): array
+    {
+        return array_values(array_filter(
+            $this->rows,
+            static fn (MethodRecord $r): bool => $r->userId === $userId && $r->confirmedAt === null
         ));
     }
 
@@ -79,6 +90,22 @@ final class InMemoryMethodStorage implements MethodStorage
         if (($this->rows[$methodId]->userId ?? null) === $userId) {
             unset($this->rows[$methodId]);
         }
+    }
+
+    public function deleteUnconfirmed(string $userId, string $methodId): bool
+    {
+        $row = $this->rows[$methodId] ?? null;
+        if ($row !== null && $this->confirmRightBeforeNextDeleteUnconfirmed) {
+            $this->confirmRightBeforeNextDeleteUnconfirmed = false;
+            $this->replace($methodId, ['confirmedAt' => new \DateTimeImmutable('now', new \DateTimeZone('UTC'))]);
+            $row = $this->rows[$methodId];
+        }
+        if ($row === null || $row->userId !== $userId || $row->confirmedAt !== null) {
+            return false;
+        }
+        unset($this->rows[$methodId]);
+
+        return true;
     }
 
     public function deleteAllForUser(string $userId): void

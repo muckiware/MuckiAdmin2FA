@@ -42,6 +42,20 @@ final class MethodRepository implements MethodStorage
         return array_values(array_map($this->hydrate(...), $rows));
     }
 
+    /**
+     * @return list<MethodRecord>
+     */
+    public function listUnconfirmed(string $userId): array
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT * FROM `' . Schema::TABLE_METHOD . '` WHERE `user_id` = :userId AND `confirmed_at` IS NULL'
+            . ' ORDER BY `created_at`',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+
+        return array_values(array_map($this->hydrate(...), $rows));
+    }
+
     public function find(string $userId, string $methodId): ?MethodRecord
     {
         $row = $this->connection->fetchAssociative(
@@ -101,6 +115,17 @@ final class MethodRepository implements MethodStorage
             Schema::TABLE_METHOD,
             ['id' => Uuid::fromHexToBytes($methodId), 'user_id' => Uuid::fromHexToBytes($userId)]
         );
+    }
+
+    public function deleteUnconfirmed(string $userId, string $methodId): bool
+    {
+        $affected = $this->connection->executeStatement(
+            'DELETE FROM `' . Schema::TABLE_METHOD . '`'
+            . ' WHERE `id` = :id AND `user_id` = :userId AND `confirmed_at` IS NULL',
+            ['id' => Uuid::fromHexToBytes($methodId), 'userId' => Uuid::fromHexToBytes($userId)]
+        );
+
+        return $affected === 1;
     }
 
     public function deleteAllForUser(string $userId): void

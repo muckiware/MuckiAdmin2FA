@@ -12,6 +12,7 @@
 namespace MuckiAdmin2FA\Persistence;
 
 use Doctrine\DBAL\Connection;
+use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables as Schema;
 use MuckiAdmin2FA\Service\Clock;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -138,6 +139,43 @@ final class UserStateRepository implements UserStateStorage
         return Time::fromDbOrNull($stored) ?? $now;
     }
 
+    public function reserveEmailSend(string $userId, \DateTimeImmutable $now, int $minGapSeconds, int $maxPerHour): bool
+    {
+        $this->connection->executeStatement(
+            'INSERT IGNORE INTO `' . Schema::TABLE_USER_STATE . '` (`user_id`, `created_at`) VALUES (:userId, :now)',
+            ['userId' => Uuid::fromHexToBytes($userId), 'now' => Time::toDb($now)]
+        );
+        $expired = '(`email_window_started_at` IS NULL OR `email_window_started_at` <= :windowLimit)';
+        // SET assignments are evaluated left to right: the window count must be set before the window start.
+        $affected = $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_USER_STATE . '` SET'
+            . ' `email_window_count` = IF(' . $expired . ', 1, `email_window_count` + 1),'
+            . ' `email_window_started_at` = IF(' . $expired . ', :now, `email_window_started_at`),'
+            . ' `email_last_sent_at` = :now, `updated_at` = :now'
+            . ' WHERE `user_id` = :userId'
+            . ' AND (`email_last_sent_at` IS NULL OR `email_last_sent_at` <= :gapLimit)'
+            . ' AND (' . $expired . ' OR `email_window_count` < :max)',
+            [
+                'userId' => Uuid::fromHexToBytes($userId),
+                'now' => Time::toDb($now),
+                'gapLimit' => Time::toDb($now->modify('-' . $minGapSeconds . ' seconds')),
+                'windowLimit' => Time::toDb($now->modify('-' . Defaults::EMAIL_SEND_WINDOW_SECONDS . ' seconds')),
+                'max' => $maxPerHour,
+            ]
+        );
+
+        return $affected === 1;
+    }
+
+    public function releaseEmailSend(string $userId): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE `' . Schema::TABLE_USER_STATE . '` SET `email_window_count` = GREATEST(`email_window_count` - 1, 0)'
+            . ' WHERE `user_id` = :userId',
+            ['userId' => Uuid::fromHexToBytes($userId)]
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      */
@@ -153,6 +191,9 @@ final class UserStateRepository implements UserStateStorage
             (int) $row['failed_attempts'],
             Time::fromDbOrNull($row['failed_window_started_at']),
             Time::fromDbOrNull($row['locked_until']),
+            Time::fromDbOrNull($row['email_last_sent_at']),
+            Time::fromDbOrNull($row['email_window_started_at']),
+            (int) $row['email_window_count'],
         );
     }
 }

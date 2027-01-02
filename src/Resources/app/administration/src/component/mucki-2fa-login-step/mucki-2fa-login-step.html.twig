@@ -40,8 +40,51 @@
 
     {% block mucki_2fa_login_step_setup %}
     <template v-else-if="view === 'setup'">
+        {% block mucki_2fa_login_step_setup_methods %}
         <div
-            v-if="!setup"
+            v-if="showSetupSelection"
+            class="mucki-2fa-login-step__methods"
+            role="group"
+        >
+            <mt-button
+                v-for="item in setupMethods"
+                :key="item"
+                type="button"
+                size="small"
+                :variant="item === setupMethod ? 'primary' : 'secondary'"
+                :disabled="isLoading"
+                @click="onSelectSetupMethod(item)"
+            >
+                {{ methodLabel(item) }}
+            </mt-button>
+        </div>
+        {% endblock %}
+
+        <mucki-2fa-email-setup
+            v-if="setupMethod === 'email'"
+            ref="emailSetup"
+            :email-hint="emailHint"
+            :send-state="emailSendState"
+            :is-sending="emailSending"
+            :send-error="emailSendError"
+            :is-loading="isLoading"
+            :error-message="errorMessage"
+            @send="onSendEmail"
+            @submit="onSubmitSetupCode"
+        >
+            <template #beforeSubmit>
+                <mt-checkbox
+                    v-if="showRememberDevice"
+                    class="mucki-2fa-login-step__remember"
+                    :checked="rememberDevice"
+                    :label="$t('mucki-admin-2fa.login.labelRememberDevice', { days: challenge.rememberDeviceDays })"
+                    @update:checked="rememberDevice = $event"
+                />
+            </template>
+        </mucki-2fa-email-setup>
+
+        <div
+            v-else-if="!setup"
             class="mucki-2fa-login-step__loader"
             role="status"
         >
@@ -84,7 +127,7 @@
         @submit.prevent="onSubmitCode"
     >
         <p class="mucki-2fa-login-step__description">
-            {{ view === 'recovery' ? $t('mucki-admin-2fa.login.descriptionRecovery') : $t('mucki-admin-2fa.login.descriptionCode') }}
+            {{ codeDescription }}
         </p>
 
         {% block mucki_2fa_login_step_methods %}
@@ -101,9 +144,42 @@
                 :variant="item === method ? 'primary' : 'secondary'"
                 @click="onSelectMethod(item)"
             >
-                {{ $t(`mucki-admin-2fa.login.method.${item}`) }}
+                {{ methodLabel(item) }}
             </mt-button>
         </div>
+        {% endblock %}
+
+        {% block mucki_2fa_login_step_email_send %}
+        <template v-if="isEmailCode">
+            <div class="mucki-2fa-login-step__send">
+                <mt-button
+                    class="mucki-2fa-login-step__send-button"
+                    type="button"
+                    size="small"
+                    :variant="emailSendState.sent ? 'secondary' : 'primary'"
+                    :disabled="!canSendEmail"
+                    :is-loading="emailSending"
+                    @click="onSendEmail"
+                >
+                    {{ emailSendState.sent ? $t('mucki-admin-2fa.email.buttonResend') : $t('mucki-admin-2fa.email.buttonSend') }}
+                </mt-button>
+                <span
+                    v-if="resendRemaining > 0"
+                    class="mucki-2fa-login-step__countdown"
+                    aria-live="polite"
+                >
+                    {{ $t('mucki-admin-2fa.email.resendIn', { seconds: resendRemaining }) }}
+                </span>
+            </div>
+            <mt-banner
+                v-if="emailSendError"
+                class="mucki-2fa-login-step__send-error"
+                variant="critical"
+                :closable="false"
+            >
+                {{ emailSendError }}
+            </mt-banner>
+        </template>
         {% endblock %}
 
         {% block mucki_2fa_login_step_code_field %}
@@ -166,12 +242,12 @@
                 {{ $t('mucki-admin-2fa.login.buttonUseRecoveryCode') }}
             </button>
             <button
-                v-else
+                v-else-if="codeMethods.length > 0"
                 type="button"
                 class="mucki-2fa-login-step__link"
                 @click="onUseAuthenticator"
             >
-                {{ $t('mucki-admin-2fa.login.buttonUseAuthenticator') }}
+                {{ backToCodeLabel }}
             </button>
 
             <button

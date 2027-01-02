@@ -89,24 +89,16 @@ final readonly class EnrolmentNotifier implements EnrolmentNotification
     }
 
     /**
-     * salesChannelId and senderName must be present as keys: the 6.6 MailService reads both without isset.
-     * Without a sales channel no header/footer is added; the sender address is core.basicInformation.email
-     * (the core resolves it).
-     *
      * @return array<string, mixed>
      */
     private function mailData(EnrolmentRecipient $recipient, EnrolmentMailTemplate $template): array
     {
-        $shopName = trim($this->settings->getShopName());
-
-        return [
-            'recipients' => [trim((string) $recipient->email) => $recipient->displayName()],
-            'senderName' => $shopName !== '' ? $shopName : ($template->senderName ?? ''),
-            'salesChannelId' => null,
-            'subject' => $template->subject,
-            'contentHtml' => $template->contentHtml,
-            'contentPlain' => $template->contentPlain,
-        ];
+        return PluginMailData::build(
+            (string) $recipient->email,
+            $recipient->displayName(),
+            $template,
+            $this->settings->getShopName()
+        );
     }
 
     /**

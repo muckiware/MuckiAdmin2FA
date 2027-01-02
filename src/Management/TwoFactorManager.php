@@ -14,34 +14,30 @@ namespace MuckiAdmin2FA\Management;
 use MuckiAdmin2FA\Audit\AuditEvent;
 use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Challenge\Challenge;
-use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Core\Defaults;
 use MuckiAdmin2FA\Core\MethodType;
-use MuckiAdmin2FA\Core\Policy;
 use MuckiAdmin2FA\Crypto\SecretDecryptionException;
 use MuckiAdmin2FA\Crypto\SecretEncryptor;
 use MuckiAdmin2FA\Device\TrustedDeviceService;
+use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
-use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
 use MuckiAdmin2FA\Persistence\ChallengeStorage;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Persistence\UserStateStorage;
-use MuckiAdmin2FA\Policy\Requirement;
-use MuckiAdmin2FA\Policy\RequirementEvaluator;
+use MuckiAdmin2FA\Policy\SetupMethodOffer;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Clock;
-use MuckiAdmin2FA\Service\Settings;
 use MuckiAdmin2FA\Totp\QrCodeRenderer;
 use MuckiAdmin2FA\Totp\TotpService;
 use Shopware\Core\Framework\Uuid\Uuid;
 
 /**
- * Management of second factors: self-service, setup during the forced login, administration by others.
- * Secrets, codes and tokens are never logged.
+ * Management of second factors: TOTP setup (profile and forced login), removal, recovery codes, devices,
+ * administration by others. Status: StatusReport; e-mail setup: EmailEnrolment. Secrets, codes and tokens are never
+ * logged.
  *
  * @phpstan-type Setup array{methodId: string, secret: string, uri: string, svg: string}
- * @phpstan-type LastEnrolment array{at: ?string, via: ?string, ip: ?string}
  */
 final readonly class TwoFactorManager
 {
@@ -52,108 +48,44 @@ final readonly class TwoFactorManager
         private RecoveryCodeService $recovery,
         private TrustedDeviceService $devices,
         private ChallengeStorage $challengeStorage,
-        private ChallengeService $challenges,
         private UserStateStorage $states,
-        private RequirementEvaluator $evaluator,
-        private Settings $settings,
         private SecretEncryptor $encryptor,
         private TotpService $totp,
         private QrCodeRenderer $qrCode,
         private UserDirectory $users,
         private AuditLogger $audit,
         private Clock $clock,
-        private EnrolmentNotification $enrolmentNotification,
+        private EnrolmentGate $gate,
+        private PendingMethods $pending,
+        private MethodConfirmation $confirmation,
+        private UsableMethods $usableMethods,
+        private SetupMethodOffer $setupOffer,
     ) {
     }
 
     /**
-     * Never starts the grace period (RequirementEvaluator::peek).
+     * Profile setup: only if the operator gate allows TOTP (enabledMethods).
      *
-     * The enrolment audit per method is the user's own data (IP and path); the user agent is not exposed here.
-     *
-     * @return array{policy: string, configured: bool, methods: list<array{id: string, type: string, name: ?string, lastUsedAt: ?string, confirmedAt: ?string, confirmedVia: ?string, confirmedIp: ?string}>, recoveryRemaining: int, inGrace: bool, graceEndsAt: ?string, setupRequired: bool, exempt: bool}
-     */
-    public function status(string $userId): array
-    {
-        $confirmed = $this->methods->listConfirmed($userId);
-        $state = $this->states->get($userId);
-        $requirement = $this->evaluator->peek($userId);
-        $policy = $this->settings->getPolicy();
-        $trackedGrace = $policy === Policy::Required && $confirmed === [] && !$state->exempt && $state->graceStartedAt !== null;
-
-        return [
-            'policy' => $policy->value,
-            'configured' => $confirmed !== [],
-            'methods' => array_map(static fn (MethodRecord $m): array => [
-                'id' => $m->id,
-                'type' => $m->type,
-                'name' => $m->name,
-                'lastUsedAt' => $m->lastUsedAt?->format(\DATE_ATOM),
-                'confirmedAt' => $m->confirmedAt?->format(\DATE_ATOM),
-                'confirmedVia' => $m->confirmedVia,
-                'confirmedIp' => $m->confirmedIp,
-            ], $confirmed),
-            'recoveryRemaining' => $this->recovery->remaining($userId),
-            'inGrace' => $policy === Policy::Required && $requirement === Requirement::GraceHint,
-            'graceEndsAt' => $trackedGrace && $state->graceStartedAt !== null
-                ? $state->graceStartedAt->modify('+' . $this->settings->getGracePeriodDays() . ' days')->format(\DATE_ATOM)
-                : null,
-            'setupRequired' => $requirement === Requirement::SetupRequired,
-            'exempt' => $state->exempt,
-        ];
-    }
-
-    /**
-     * @param list<string> $userIds
-     * @param bool $withEnrolment adds lastEnrolment (IP of other users: only for callers with the reset privilege)
-     *
-     * @return array<string, array{configured: bool, exempt: bool, inGrace: bool, lastEnrolment?: LastEnrolment|null}>
-     */
-    public function usersStatus(array $userIds, bool $withEnrolment = false): array
-    {
-        $out = [];
-        foreach ($userIds as $userId) {
-            $status = $this->status($userId);
-            $out[$userId] = ['configured' => $status['configured'], 'exempt' => $status['exempt'], 'inGrace' => $status['inGrace']];
-            if ($withEnrolment) {
-                $out[$userId]['lastEnrolment'] = $this->lastEnrolment($userId);
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * @return LastEnrolment|null the most recently confirmed method
-     */
-    private function lastEnrolment(string $userId): ?array
-    {
-        $last = null;
-        foreach ($this->methods->listConfirmed($userId) as $method) {
-            if ($last === null || $method->confirmedAt > $last->confirmedAt) {
-                $last = $method;
-            }
-        }
-
-        return $last === null ? null : [
-            'at' => $last->confirmedAt?->format(\DATE_ATOM),
-            'via' => $last->confirmedVia,
-            'ip' => $last->confirmedIp,
-        ];
-    }
-
-    /**
      * @param string|null $name optional display name of the method; trimmed, control characters removed,
      *                          cut to Defaults::METHOD_NAME_MAX_LENGTH, empty means none
+     *
+     * @throws ManagementException 403 if TOTP is not enabled
      *
      * @return Setup
      */
     public function startTotpSetup(string $userId, string $label, ?string $name = null): array
     {
-        $this->methods->deleteUnconfirmedForUserOlderThan(
-            $userId,
-            $this->clock->now()->modify('-' . Defaults::PENDING_METHOD_MAX_AGE_DAYS . ' days')
-        );
+        $this->gate->assertCanEnrol($userId, MethodType::Totp);
+
+        return $this->createTotpSetup($userId, $label, $name);
+    }
+
+    /**
+     * @return Setup
+     */
+    private function createTotpSetup(string $userId, string $label, ?string $name): array
+    {
+        $this->pending->removeStale($userId);
 
         $secret = $this->totp->generateSecret();
         $id = Uuid::randomHex();
@@ -183,13 +115,21 @@ final readonly class TwoFactorManager
     }
 
     /**
-     * Setup during the forced login: the challenge is the permission. Returns the already pending method of the
-     * challenge again, so that the unauthenticated route cannot be used to create rows in a loop.
+     * TOTP setup during the forced login: the challenge is the permission. Returns the challenge's pending TOTP method
+     * again; a different pending method (e-mail, undecryptable) is replaced and deleted if unconfirmed. So the
+     * unauthenticated routes cannot be used to create rows in a loop: at most one pending row per challenge.
+     * Only if the operator rule offers TOTP (SetupMethodOffer, same as the e-mail route); a refused call creates
+     * nothing.
+     *
+     * @throws ManagementException 400 if TOTP is not offered, 404 unknown user
      *
      * @return Setup
      */
     public function startChallengeSetup(Challenge $challenge): array
     {
+        if (!$this->setupOffer->offers(MethodType::Totp)) {
+            throw ManagementException::invalidInput('TOTP cannot be set up with this challenge.');
+        }
         $user = $this->users->find($challenge->userId);
         if ($user === null) {
             throw ManagementException::notFound();
@@ -200,8 +140,9 @@ final readonly class TwoFactorManager
             return $pending;
         }
 
-        $setup = $this->startTotpSetup($challenge->userId, $user->label());
-        $this->challenges->attachPendingMethod($challenge, $setup['methodId']);
+        // The forced setup keeps its own rule (SetupMethodOffer, checked above): no profile gate here.
+        $setup = $this->createTotpSetup($challenge->userId, $user->label(), null);
+        $this->pending->replace($challenge, $setup['methodId']);
 
         return $setup;
     }
@@ -222,20 +163,13 @@ final readonly class TwoFactorManager
             return null;
         }
 
-        $first = $this->methods->listConfirmed($userId) === [];
-        if (!$this->methods->confirm($methodId, $context)) {
-            // A parallel request confirmed it first.
-            throw ManagementException::notFound();
-        }
-        $this->audit->log(AuditEvent::MethodAdded, ['user' => $userId, 'method' => $method->type]);
-        $codes = $first ? $this->recovery->regenerate($userId) : [];
-        $this->enrolmentNotification->notify($userId, $methodId);
-
-        return $codes;
+        return $this->confirmation->confirm($method, $context);
     }
 
     /**
-     * Removing the last confirmed method is allowed even under policy "required": the next login then forces a setup.
+     * Removing the last configured method is allowed even under policy "required": the next login then forces a setup.
+     * "Configured" as for the login (R26): usable methods plus undecryptable e-mail methods; an e-mail method whose
+     * address changed does not count, so removing the last other method also wipes recovery codes and devices.
      */
     public function removeMethod(string $userId, string $methodId): void
     {
@@ -245,7 +179,7 @@ final readonly class TwoFactorManager
         }
 
         $this->methods->delete($userId, $methodId);
-        if ($this->methods->listConfirmed($userId) === []) {
+        if ($this->usableMethods->configured($userId) === []) {
             $this->recovery->deleteAll($userId);
             $this->devices->revokeAll($userId);
         }
@@ -253,11 +187,13 @@ final readonly class TwoFactorManager
     }
 
     /**
+     * Requires a configured method (R26, see removeMethod()).
+     *
      * @return list<string>
      */
     public function regenerateRecoveryCodes(string $userId): array
     {
-        if ($this->methods->listConfirmed($userId) === []) {
+        if ($this->usableMethods->configured($userId) === []) {
             throw ManagementException::noMethod();
         }
         $codes = $this->recovery->regenerate($userId);

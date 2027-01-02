@@ -23,6 +23,11 @@ interface MethodStorage
      */
     public function listConfirmed(string $userId): array;
 
+    /**
+     * @return list<MethodRecord> only methods of the user without confirmed_at (pending setups)
+     */
+    public function listUnconfirmed(string $userId): array;
+
     public function find(string $userId, string $methodId): ?MethodRecord;
 
     /**
@@ -35,6 +40,14 @@ interface MethodStorage
     public function insert(MethodRecord $m): void;
 
     public function delete(string $userId, string $methodId): void;
+
+    /**
+     * Deletes the method only while it is unconfirmed and belongs to the user (single conditional DELETE, so a method
+     * confirmed by a parallel request is never removed).
+     *
+     * @return bool true if a row was deleted
+     */
+    public function deleteUnconfirmed(string $userId, string $methodId): bool;
 
     /**
      * Removes confirmed and pending methods of the user.

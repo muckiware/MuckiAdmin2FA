@@ -17,9 +17,9 @@ use Shopware\Core\Defaults;
 use Shopware\Core\Framework\Uuid\Uuid;
 
 /**
- * Plain DBAL reads for the enrolment mail: the user (with the code of their admin locale) and the template
- * translation. Language: the one with exactly the user's locale, otherwise one with the same language part
- * ("de-AT" → a "de-*" language), otherwise the system default language.
+ * Plain DBAL reads for the plugin's mails (enrolment, e-mail code): the user (with the code of their admin locale)
+ * and the template translation of a mail template type. Language: the one with exactly the user's locale,
+ * otherwise one with the same language part ("de-AT" → a "de-*" language), otherwise the system default language.
  */
 final readonly class DbalEnrolmentMailSource implements EnrolmentMailSource
 {
@@ -47,14 +47,16 @@ final readonly class DbalEnrolmentMailSource implements EnrolmentMailSource
         );
     }
 
-    public function template(?string $localeCode): ?EnrolmentMailTemplate
-    {
+    public function template(
+        ?string $localeCode,
+        string $typeName = MailTemplate::MAIL_TEMPLATE_TYPE,
+    ): ?EnrolmentMailTemplate {
         $templateId = $this->connection->fetchOne(
             'SELECT `mail_template`.`id` FROM `mail_template`
              JOIN `mail_template_type` ON `mail_template_type`.`id` = `mail_template`.`mail_template_type_id`
              WHERE `mail_template_type`.`technical_name` = :name
              ORDER BY `mail_template`.`system_default` DESC, `mail_template`.`created_at` ASC LIMIT 1',
-            ['name' => MailTemplate::MAIL_TEMPLATE_TYPE]
+            ['name' => $typeName]
         );
         if (!is_string($templateId)) {
             return null;

@@ -23,6 +23,7 @@ use MuckiAdmin2FA\Factor\LoginLockout;
 use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\MethodStorage;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
+use MuckiAdmin2FA\tests\Support\EmailCodeFixture;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
@@ -32,6 +33,7 @@ use MuckiAdmin2FA\tests\Support\RecordingLogger;
 use MuckiAdmin2FA\Totp\TotpService;
 use OTPHP\TOTP;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\System\SystemConfig\SystemConfigService;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -52,6 +54,8 @@ final class FactorVerifierTest extends TestCase
     private ChallengeService $challengeService;
     private RecoveryCodeService $recovery;
     private FactorVerifier $verifier;
+    private EmailCodeFixture $email;
+    private const EMAIL = 'anna@example.test';
 
     protected function setUp(): void
     {
@@ -65,15 +69,32 @@ final class FactorVerifierTest extends TestCase
         $audit = new AuditLogger($this->logger);
         $this->challengeService = new ChallengeService($this->challenges, $this->clock, $audit);
         $this->recovery = new RecoveryCodeService($this->recoveryRows);
-        $this->verifier = new FactorVerifier(
+        $this->email = new EmailCodeFixture($this->challenges, $this->states, $this->clock, $audit);
+        $this->email->addUser(self::USER, self::EMAIL);
+        $this->verifier = $this->verifierWith($this->methods);
+    }
+
+    private function verifierWith(MethodStorage $methods, RequestStack $requestStack = new RequestStack()): FactorVerifier
+    {
+        $config = $this->createMock(SystemConfigService::class);
+        $config->method('get')->willReturnCallback(
+            static fn (string $key): mixed => $key === 'core.basicInformation.email' ? 'shop@example.test' : null
+        );
+        $audit = new AuditLogger($this->logger);
+
+        return new FactorVerifier(
             $this->challengeService,
-            $this->methods,
+            $methods,
             $this->encryptor,
             new TotpService(),
             $this->recovery,
             new LoginLockout($this->clock, $this->states),
             $audit,
             $this->clock,
+            $this->email->usableMethods($methods),
+            $this->email->service($config),
+            $this->email->directory,
+            $requestStack,
         );
     }
 
@@ -152,6 +173,11 @@ final class FactorVerifierTest extends TestCase
                 return $list;
             }
 
+            public function listUnconfirmed(string $userId): array
+            {
+                return $this->inner->listUnconfirmed($userId);
+            }
+
             public function find(string $userId, string $methodId): ?MethodRecord
             {
                 return $this->inner->find($userId, $methodId);
@@ -177,6 +203,11 @@ final class FactorVerifierTest extends TestCase
                 $this->inner->delete($userId, $methodId);
             }
 
+            public function deleteUnconfirmed(string $userId, string $methodId): bool
+            {
+                return $this->inner->deleteUnconfirmed($userId, $methodId);
+            }
+
             public function deleteAllForUser(string $userId): void
             {
                 $this->inner->deleteAllForUser($userId);
@@ -187,16 +218,7 @@ final class FactorVerifierTest extends TestCase
                 $this->inner->deleteUnconfirmedForUserOlderThan($userId, $t);
             }
         };
-        $verifier = new FactorVerifier(
-            $this->challengeService,
-            $racing,
-            $this->encryptor,
-            new TotpService(),
-            $this->recovery,
-            new LoginLockout($this->clock, $this->states),
-            new AuditLogger($this->logger),
-            $this->clock,
-        );
+        $verifier = $this->verifierWith($racing);
         $c = $this->challenge();
 
         static::assertSame(FactorResult::Invalid, $verifier->verify($c, 'totp', $this->code()));
@@ -369,17 +391,7 @@ final class FactorVerifierTest extends TestCase
     {
         $requestStack = new RequestStack();
         $requestStack->push(Request::create('/api/oauth/token', 'POST', [], [], [], ['REMOTE_ADDR' => '203.0.113.9', 'HTTP_USER_AGENT' => 'SetupBrowser']));
-        $verifier = new FactorVerifier(
-            $this->challengeService,
-            $this->methods,
-            $this->encryptor,
-            new TotpService(),
-            $this->recovery,
-            new LoginLockout($this->clock, $this->states),
-            new AuditLogger($this->logger),
-            $this->clock,
-            $requestStack,
-        );
+        $verifier = $this->verifierWith($this->methods, $requestStack);
         $this->addMethod('pp', self::SECRET, false);
 
         static::assertSame(FactorResult::Ok, $verifier->verify($this->challenge('setup', 'pp'), 'totp', $this->code()));
@@ -450,5 +462,175 @@ final class FactorVerifierTest extends TestCase
 
         static::assertFalse($this->logger->has($code));
         static::assertFalse($this->logger->has(self::SECRET));
+    }
+
+    private function sendCode(Challenge $c): string
+    {
+        $config = $this->createMock(SystemConfigService::class);
+        $config->method('get')->willReturnCallback(
+            static fn (string $key): mixed => $key === 'core.basicInformation.email' ? 'shop@example.test' : null
+        );
+        static::assertSame('sent', $this->email->service($config)->send($c)->status);
+        $code = $this->email->lastCode();
+        static::assertNotNull($code);
+
+        return $code;
+    }
+
+    private function wrongCode(string $right): string
+    {
+        return $right === '000000' ? '111111' : '000000';
+    }
+
+    public function testRightEmailCodeIsOk(): void
+    {
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, self::EMAIL));
+        $c = $this->challenge();
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Ok, $this->verifier->verify($c, 'email', $code));
+
+        static::assertSame(1, $this->attempts($c), 'the attempt is reserved before checking');
+        static::assertNull($this->challenges->rows[$c->id]->emailCodeHash, 'single use');
+        static::assertNull($this->challenges->rows[$c->id]->consumedAt);
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $code), 'no reuse');
+        static::assertFalse($this->logger->has($code));
+    }
+
+    public function testWrongEmailCodeIsInvalidAndRegistersFailure(): void
+    {
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, self::EMAIL));
+        $c = $this->challenge();
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $this->wrongCode($code)));
+
+        static::assertSame(1, $this->attempts($c));
+        static::assertSame(1, $this->states->get(self::USER)->failedAttempts);
+        static::assertTrue($this->logger->has('warning: [MuckiAdmin2FA] factor_failed user=' . self::USER . ' method=email'));
+        static::assertSame(FactorResult::Ok, $this->verifier->verify($c, 'email', $code), 'a wrong try keeps the code');
+    }
+
+    public function testEmailWithoutUsableEmailMethodIsInvalid(): void
+    {
+        $this->addMethod('aa', self::SECRET);
+        $c = $this->challenge();
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $code));
+
+        static::assertNotNull($this->challenges->rows[$c->id]->emailCodeHash, 'the code is not even checked');
+        static::assertSame(1, $this->states->get(self::USER)->failedAttempts);
+    }
+
+    public function testEmailMethodWithChangedAddressIsInvalid(): void
+    {
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, 'old@example.test'));
+        $c = $this->challenge();
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $this->sendCode($c)));
+    }
+
+    public function testEmailCodeIsRefusedWhenLocked(): void
+    {
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, self::EMAIL));
+        $c = $this->challenge();
+        $code = $this->sendCode($c);
+        $this->states->lockUntil(self::USER, $this->clock->current->modify('+10 minutes'));
+
+        static::assertSame(FactorResult::Locked, $this->verifier->verify($c, 'email', $code));
+
+        static::assertSame(0, $this->attempts($c));
+        static::assertNotNull($this->challenges->rows[$c->id]->emailCodeHash);
+    }
+
+    public function testSetupPurposeConfirmsPendingEmailMethodWithLoginSetup(): void
+    {
+        $this->methods->insert($this->email->emailMethod('pe', self::USER, self::EMAIL, false));
+        $c = $this->challenge('setup', 'pe');
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Ok, $this->verifier->verify($c, 'email', $code));
+
+        static::assertNotNull($this->methods->rows['pe']->confirmedAt);
+        static::assertSame('login_setup', $this->methods->rows['pe']->confirmedVia);
+    }
+
+    public function testSetupPurposeRejectsWrongEmailCode(): void
+    {
+        $this->methods->insert($this->email->emailMethod('pe', self::USER, self::EMAIL, false));
+        $c = $this->challenge('setup', 'pe');
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $this->wrongCode($code)));
+
+        static::assertNull($this->methods->rows['pe']->confirmedAt);
+    }
+
+    public function testSetupPurposeRejectsPendingEmailMethodForChangedAddress(): void
+    {
+        $this->methods->insert($this->email->emailMethod('pe', self::USER, 'old@example.test', false));
+        $c = $this->challenge('setup', 'pe');
+        $code = $this->sendCode($c);
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $code));
+
+        static::assertNull($this->methods->rows['pe']->confirmedAt);
+        static::assertNotNull($this->challenges->rows[$c->id]->emailCodeHash, 'the code is not even checked');
+    }
+
+    public function testSetupPurposeRejectsPendingTotpForEmail(): void
+    {
+        $this->addMethod('pp', self::SECRET, false);
+        $c = $this->challenge('setup', 'pp');
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $this->sendCode($c)));
+
+        static::assertNull($this->methods->rows['pp']->confirmedAt);
+    }
+
+    public function testSetupPurposeRejectsPendingEmailForTotp(): void
+    {
+        $this->methods->insert($this->email->emailMethod('pe', self::USER, self::EMAIL, false));
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($this->challenge('setup', 'pe'), 'totp', $this->code()));
+        static::assertNull($this->methods->rows['pe']->confirmedAt);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function factorMethodProvider(): iterable
+    {
+        yield 'totp' => ['totp'];
+        yield 'email' => ['email'];
+        yield 'recovery' => ['recovery'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('factorMethodProvider')]
+    public function testProfilePurposeIsInvalidWithoutReservingOrTouchingAnything(string $method): void
+    {
+        $this->addMethod('aa', self::SECRET);
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, self::EMAIL));
+        $codes = $this->recovery->regenerate(self::USER);
+        $c = $this->challenge('profile');
+        $emailCode = $this->sendCode($c);
+        $code = ['totp' => $this->code(), 'email' => $emailCode, 'recovery' => $codes[0]][$method];
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, $method, $code));
+
+        static::assertSame(0, $this->attempts($c), 'no attempt reserved');
+        static::assertNull($this->methods->rows['aa']->lastUsedStep, 'TOTP step untouched');
+        static::assertNotNull($this->challenges->rows[$c->id]->emailCodeHash, 'e-mail code untouched');
+        static::assertSame(10, $this->recovery->remaining(self::USER), 'recovery code untouched');
+        static::assertSame(0, $this->states->get(self::USER)->failedAttempts);
+    }
+
+    public function testProfilePurposeNeverVerifiesEmail(): void
+    {
+        $this->methods->insert($this->email->emailMethod('ee', self::USER, self::EMAIL));
+        $c = $this->challenge('profile');
+
+        static::assertSame(FactorResult::Invalid, $this->verifier->verify($c, 'email', $this->sendCode($c)));
     }
 }

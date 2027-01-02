@@ -26,6 +26,9 @@ final readonly class UserState
         public int $failedAttempts,
         public ?\DateTimeImmutable $failedWindowStartedAt,
         public ?\DateTimeImmutable $lockedUntil,
+        public ?\DateTimeImmutable $emailLastSentAt = null,
+        public ?\DateTimeImmutable $emailWindowStartedAt = null,
+        public int $emailWindowCount = 0,
     ) {
     }
 

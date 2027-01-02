@@ -1,0 +1,29 @@
+.mucki-2fa-email-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+
+    &__description,
+    &__sent {
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    &__send {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+    }
+
+    &__countdown {
+        font-size: 14px;
+        color: var(--color-text-secondary-default, #52667a);
+    }
+
+    .mt-banner,
+    .mt-field,
+    .mt-checkbox {
+        margin-bottom: 0;
+    }
+}

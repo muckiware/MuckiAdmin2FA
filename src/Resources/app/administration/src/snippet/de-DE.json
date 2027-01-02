@@ -6,6 +6,10 @@
             "via": {
                 "login_setup": "Login-Einrichtung",
                 "profile": "Profil"
+            },
+            "methodType": {
+                "totp": "Authenticator-App",
+                "email": "E-Mail-Code"
             }
         },
         "login": {
@@ -23,7 +27,9 @@
             "buttonBackToLogin": "Zurück zur Anmeldung",
             "method": {
                 "totp": "Authenticator-App",
-                "recovery": "Wiederherstellungscode"
+                "recovery": "Wiederherstellungscode",
+                "email": "Code per E-Mail an {hint}",
+                "emailNoHint": "Code per E-Mail"
             },
             "errorInvalidCode": "Der Code ist ungültig. Bitte versuche es erneut.",
             "errorThrottled": "Zu viele Versuche. Bitte warte einen Moment und versuche es dann erneut.",
@@ -33,7 +39,13 @@
             "errorChallengeInvalid": "Diese Anmeldung ist nicht mehr gültig. Bitte melde Dich erneut an.",
             "errorGeneral": "Bei der Anmeldung ist ein Fehler aufgetreten. Bitte versuche es erneut.",
             "errorSetupFailed": "Die Einrichtung konnte nicht gestartet werden. Bitte melde Dich erneut an.",
-            "noticeRelogin": "Bitte melde Dich erneut an. Für Dein Konto ist ein zweiter Faktor erforderlich."
+            "noticeRelogin": "Bitte melde Dich erneut an. Für Dein Konto ist ein zweiter Faktor erforderlich.",
+            "descriptionEmail": "Fordere einen 6-stelligen Code per E-Mail an {hint} an.",
+            "descriptionEmailSent": "Wir haben einen 6-stelligen Code an {hint} gesendet. Er ist 10 Minuten gültig.",
+            "buttonUseEmail": "Code per E-Mail verwenden",
+            "errorEmailFailed": "Code konnte nicht gesendet werden. Nutze eine andere Methode oder einen Wiederherstellungscode.",
+            "errorEmailThrottled": "Ein neuer Code kann erst nach Ablauf der Wartezeit angefordert werden.",
+            "errorEmailExhausted": "Für diese Anmeldung können keine weiteren Codes gesendet werden. Bitte melde Dich erneut an."
         },
         "totpSetup": {
             "description": "Für Dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Scanne den QR-Code mit einer Authenticator-App oder gib den Schlüssel manuell ein. Bestätige danach mit dem angezeigten 6-stelligen Code.",
@@ -93,10 +105,12 @@
                 "removeTitle": "Methode entfernen",
                 "removeText": "Soll die Methode „{name}“ wirklich entfernt werden? Codes aus dieser App werden danach nicht mehr akzeptiert.",
                 "removeLastText": "Das ist Deine letzte Methode. Damit werden auch alle Wiederherstellungscodes und alle gemerkten Geräte entfernt.",
+                "removeLastUsableText": "Das ist Deine letzte nutzbare Methode. Die deaktivierte E-Mail-Methode gilt erst nach einer neuen Bestätigung.",
                 "removeLastOptional": "Danach reicht bei der Anmeldung wieder das Passwort.",
                 "removeLastRequired": "Die Zwei-Faktor-Authentifizierung ist für Dein Konto vorgeschrieben. Bei der nächsten Anmeldung musst Du sie erneut einrichten.",
                 "enrolment": "Eingerichtet am {date} über {via} von IP {ip}",
-                "enrolmentDateOnly": "Eingerichtet am {date}"
+                "enrolmentDateOnly": "Eingerichtet am {date}",
+                "removeTextEmail": "Soll die Methode „{name}“ wirklich entfernt werden? Codes per E-Mail werden danach nicht mehr akzeptiert."
             },
             "recovery": {
                 "cardTitle": "Wiederherstellungscodes",
@@ -118,6 +132,22 @@
                 "empty": "Es sind keine Geräte gemerkt.",
                 "buttonRevoke": "Widerrufen",
                 "notificationRevoked": "Das Gerät wurde widerrufen. Dort wird bei der nächsten Anmeldung wieder ein Code abgefragt."
+            },
+            "email": {
+                "defaultName": "E-Mail-Code",
+                "buttonAdd": "E-Mail-Code hinzufügen",
+                "addTitle": "E-Mail-Code hinzufügen",
+                "reconfirmTitle": "E-Mail-Adresse neu bestätigen",
+                "buttonReconfirm": "Neu bestätigen",
+                "unusable": "deaktiviert – Adresse geändert",
+                "address": "Code an {hint}",
+                "notificationAdded": "Der E-Mail-Code wurde als Methode hinzugefügt.",
+                "errorThrottled": "Ein neuer Code kann erst nach Ablauf der Wartezeit angefordert werden.",
+                "errorThrottledStart": "Es wurde gerade erst ein Code gesendet. Bitte versuche es in {seconds} s erneut.",
+                "errorExhausted": "Es können keine weiteren Codes gesendet werden. Bitte brich ab und starte die Einrichtung erneut.",
+                "errorFailed": "Der Code konnte nicht gesendet werden. Bitte versuche es später erneut.",
+                "errorExpired": "Die Einrichtung ist abgelaufen. Bitte brich ab und starte sie erneut.",
+                "errorNotAllowed": "Der E-Mail-Code kann für Dein Konto derzeit nicht eingerichtet werden."
             }
         },
         "hint": {
@@ -183,7 +213,19 @@
             "errorVerification": "Für diese Aktion ist eine Bestätigung mit Deinem Passwort nötig. Bitte versuche es erneut.",
             "errorGeneral": "Die Aktion ist fehlgeschlagen. Bitte versuche es erneut.",
             "lastEnrolment": "Zuletzt eingerichtet: {date}, {via}, IP {ip}",
-            "lastEnrolmentDateOnly": "Zuletzt eingerichtet: {date}"
+            "lastEnrolmentDateOnly": "Zuletzt eingerichtet: {date}",
+            "methodTypes": "Methoden: {types}"
+        },
+        "email": {
+            "buttonSend": "Code senden",
+            "buttonResend": "Code erneut senden",
+            "resendIn": "erneut in {seconds} s",
+            "sent": "Der Code wurde an {hint} gesendet. Er ist 10 Minuten gültig."
+        },
+        "emailSetup": {
+            "description": "Für Dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Fordere einen Code per E-Mail an {hint} an und bestätige damit die Adresse als zweiten Faktor.",
+            "descriptionProfile": "Mit einem Code per E-Mail an {hint} bestätigst Du die Adresse als zweiten Faktor.",
+            "unknownAddress": "Deine E-Mail-Adresse"
         }
     },
     "sw-privileges": {

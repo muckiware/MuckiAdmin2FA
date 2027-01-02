@@ -12,9 +12,11 @@
 namespace MuckiAdmin2FA\OAuth;
 
 use MuckiAdmin2FA\Challenge\IssuedChallenge;
+use MuckiAdmin2FA\Email\SendOutcome;
 
 /**
- * Outcome of the login gate: either issue tokens, or answer with a challenge.
+ * Outcome of the login gate: either issue tokens, or answer with a challenge. $emailHint is the masked address when
+ * e-mail is among the methods; $email is the result of the automatic code send (only when one was attempted).
  */
 final readonly class LoginDecision
 {
@@ -28,7 +30,23 @@ final readonly class LoginDecision
         public array $methods,
         public ?string $preferredMethod,
         public int $rememberDeviceDays = 0,
+        public ?string $emailHint = null,
+        public ?SendOutcome $email = null,
     ) {
+    }
+
+    public function withEmail(?string $emailHint, ?SendOutcome $email): self
+    {
+        return new self(
+            $this->issueToken,
+            $this->challenge,
+            $this->setupRequired,
+            $this->methods,
+            $this->preferredMethod,
+            $this->rememberDeviceDays,
+            $emailHint,
+            $email,
+        );
     }
 
     public static function token(): self

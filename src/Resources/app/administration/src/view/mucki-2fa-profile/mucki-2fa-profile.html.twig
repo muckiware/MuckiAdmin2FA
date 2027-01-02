@@ -87,10 +87,32 @@
                             >
                                 {{ methodEnrolment(method) }}
                             </div>
+                            <div
+                                v-if="method.type === 'email' && method.emailHint"
+                                class="mucki-2fa-profile__method-enrolment mucki-2fa-profile__method-email"
+                            >
+                                {{ $t('mucki-admin-2fa.profile.email.address', { hint: method.emailHint }) }}
+                            </div>
+                            <span
+                                v-if="!isUsable(method)"
+                                class="mucki-2fa-profile__method-unusable"
+                            >
+                                {{ $t('mucki-admin-2fa.profile.email.unusable') }}
+                            </span>
                         </td>
                         <td>{{ methodTypeLabel(method) }}</td>
                         <td>{{ dateOrNever(method.lastUsedAt) }}</td>
                         <td class="mucki-2fa-profile__actions-cell">
+                            <mt-button
+                                v-if="method.type === 'email' && canReconfirmEmail"
+                                class="mucki-2fa-profile__reconfirm-email"
+                                variant="primary"
+                                size="small"
+                                :disabled="busy"
+                                @click="onReconfirmEmail"
+                            >
+                                {{ $t('mucki-admin-2fa.profile.email.buttonReconfirm') }}
+                            </mt-button>
                             <mt-button
                                 class="mucki-2fa-profile__remove-method"
                                 variant="critical"
@@ -119,6 +141,16 @@
                 @click="onAddMethod"
             >
                 {{ $t('mucki-admin-2fa.profile.methods.buttonAdd') }}
+            </mt-button>
+            <mt-button
+                v-if="canAddEmail"
+                class="mucki-2fa-profile__add-email"
+                variant="secondary"
+                size="small"
+                :disabled="busy || isLoading"
+                @click="onAddEmail"
+            >
+                {{ $t('mucki-admin-2fa.profile.email.buttonAdd') }}
             </mt-button>
         </mt-card>
         {% endblock %}
@@ -256,6 +288,20 @@
             @submit="onConfirmSetup"
         />
 
+        <mucki-2fa-email-setup
+            v-else-if="modalStep === 'email' && emailSetup"
+            ref="emailSetup"
+            mode="profile"
+            :email-hint="emailSetup.emailHint"
+            :send-state="emailSendState"
+            :is-sending="emailSending"
+            :send-error="emailSendError"
+            :is-loading="busy"
+            :error-message="setupError"
+            @send="onResendEmail"
+            @submit="onConfirmEmail"
+        />
+
         <mucki-2fa-recovery-codes
             v-else-if="modalStep === 'codes'"
             :codes="recoveryCodes"
@@ -295,14 +341,16 @@
         variant="small"
         @modal-close="onCancelRemove"
     >
-        <p>{{ $t('mucki-admin-2fa.profile.methods.removeText', { name: methodLabel(methodToRemove) }) }}</p>
+        <p>{{ removeText(methodToRemove) }}</p>
         <template v-if="isLastMethod">
             <mt-banner
                 class="mucki-2fa-profile__remove-last"
                 variant="critical"
                 :closable="false"
             >
-                {{ $t('mucki-admin-2fa.profile.methods.removeLastText') }}
+                {{ keepsUnusableMethods
+                    ? $t('mucki-admin-2fa.profile.methods.removeLastUsableText')
+                    : $t('mucki-admin-2fa.profile.methods.removeLastText') }}
                 {{ isPolicyRequired ? '' : $t('mucki-admin-2fa.profile.methods.removeLastOptional') }}
             </mt-banner>
             <mt-banner

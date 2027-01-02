@@ -20,6 +20,8 @@ interface ChallengeStorage
 
     public function findByTokenHash(string $hash): ?ChallengeRecord;
 
+    public function findById(string $id): ?ChallengeRecord;
+
     /**
      * Atomically reserves one verification attempt.
      *
@@ -38,4 +40,41 @@ interface ChallengeStorage
      * Deletes the unconsumed challenges of the user (login and setup).
      */
     public function deleteOpenForUser(string $userId): void;
+
+    /**
+     * Atomically reserves one code mail: unconsumed, fewer than $maxSends sent, last send at least $minGapSeconds ago.
+     *
+     * @return bool true if reserved (count incremented, last_sent_at set to $now)
+     */
+    public function reserveEmailSend(string $id, \DateTimeImmutable $now, int $minGapSeconds, int $maxSends): bool;
+
+    /**
+     * Stores the hash of the current code, replacing any previous one (a resend invalidates the old code).
+     */
+    public function storeEmailCode(string $id, string $hash, \DateTimeImmutable $expiresAt): void;
+
+    public function clearEmailCode(string $id): void;
+
+    /**
+     * Single use: nulls the stored hash only if it equals $hash and has not expired.
+     *
+     * @return bool true only for the one request that consumed the code
+     */
+    public function consumeEmailCode(string $id, string $hash, \DateTimeImmutable $now): bool;
+
+    /**
+     * Gives back one send of the counter (failed send), keeping email_last_sent_at for the gap.
+     */
+    public function releaseEmailSend(string $id): void;
+
+    /**
+     * Exact rollback of a reservation that was not used (the user limit refused): count back by one (floor 0) and
+     * email_last_sent_at back to its value before the reservation (may be null).
+     */
+    public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void;
+
+    /**
+     * Newest unconsumed challenge of the user with this pending method. Expiry is NOT checked here: the caller does.
+     */
+    public function findOpenByPendingMethod(string $userId, string $methodId): ?ChallengeRecord;
 }

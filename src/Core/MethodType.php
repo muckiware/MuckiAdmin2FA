@@ -4,7 +4,7 @@
  *
  * @category   SW6 Plugin
  * @package    MuckiAdmin2FA
- * @copyright  Copyright (c) 2026 by Muckiware
+ * @copyright  Copyright (c) 2026-2027 by Muckiware
  * @license    MIT
  * @author     Muckiware
  *

@@ -13,6 +13,7 @@ namespace MuckiAdmin2FA\tests\OAuth;
 
 use League\OAuth2\Server\Exception\OAuthServerException;
 use MuckiAdmin2FA\Challenge\IssuedChallenge;
+use MuckiAdmin2FA\Email\SendOutcome;
 use MuckiAdmin2FA\OAuth\LoginDecision;
 use MuckiAdmin2FA\OAuth\TwoFactorErrorSubscriber;
 use MuckiAdmin2FA\OAuth\TwoFactorLockedException;
@@ -54,7 +55,24 @@ final class TwoFactorErrorSubscriberTest extends TestCase
             'preferred_method' => 'totp',
             'setup_required' => false,
             'remember_device_days' => 30,
+            'email_hint' => null,
         ], json_decode((string) $response->getContent(), true));
+    }
+
+    public function testRendersEmailFieldsOfAThrottledAutomaticSend(): void
+    {
+        $decision = LoginDecision::loginChallenge(new IssuedChallenge('challenge-token', new \DateTimeImmutable()), ['email'], null, 30)
+            ->withEmail('a***@b.de', new SendOutcome(SendOutcome::THROTTLED, 42, 'a***@b.de'));
+        $event = $this->event('api.oauth.token', TwoFactorRequiredException::fromDecision($decision));
+
+        (new TwoFactorErrorSubscriber())->onException($event);
+
+        $data = json_decode((string) $event->getResponse()?->getContent(), true);
+        static::assertIsArray($data);
+        static::assertSame('a***@b.de', $data['email_hint'] ?? null);
+        static::assertFalse($data['email_sent'] ?? null);
+        static::assertSame(42, $data['email_resend_in'] ?? null);
+        static::assertSame('throttled', $data['email_error'] ?? null);
     }
 
     public function testRendersLockedError(): void

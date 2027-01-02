@@ -236,8 +236,14 @@ final class UserAdminControllerTest extends TestCase
 
         [$status, $data] = $this->api('GET', '/users/status', $reader['token'], null, ['ids' => [$this->userId, $other['id']]]);
         static::assertSame(200, $status, (string) json_encode($data));
-        static::assertSame(['configured' => true, 'exempt' => false, 'inGrace' => false], $data['users'][$this->userId]);
-        static::assertSame(['configured' => false, 'exempt' => true, 'inGrace' => false], $data['users'][$other['id']]);
+        static::assertSame(
+            ['configured' => true, 'exempt' => false, 'inGrace' => false, 'types' => ['totp']],
+            $data['users'][$this->userId]
+        );
+        static::assertSame(
+            ['configured' => false, 'exempt' => true, 'inGrace' => false, 'types' => []],
+            $data['users'][$other['id']]
+        );
 
         [$status] = $this->api('GET', '/users/status', $nobody['token'], null, ['ids' => [$this->userId]]);
         static::assertSame(403, $status);
@@ -249,6 +255,26 @@ final class UserAdminControllerTest extends TestCase
         [$status, $data] = $this->api('GET', '/users/status', $reader['token']);
         static::assertSame(200, $status);
         static::assertSame([], $data['users']);
+    }
+
+    /**
+     * Badge data: only usable methods count; an e-mail method whose address changed is not "configured".
+     */
+    public function testUsersStatusCountsOnlyUsableEmailMethods(): void
+    {
+        $this->addConfirmedTotp();
+        $this->addConfirmedEmail();
+        $reader = $this->createUserWithToken(false, ['user:read']);
+        $other = $this->createUserWithToken(false);
+        $this->addConfirmedEmailFor($other['id'], 'old-address@example.test');
+
+        [$status, $data] = $this->api('GET', '/users/status', $reader['token'], null, ['ids' => [$this->userId, $other['id']]]);
+
+        static::assertSame(200, $status, (string) json_encode($data));
+        static::assertEqualsCanonicalizing(['totp', 'email'], $data['users'][$this->userId]['types']);
+        static::assertTrue($data['users'][$this->userId]['configured']);
+        static::assertSame([], $data['users'][$other['id']]['types']);
+        static::assertFalse($data['users'][$other['id']]['configured']);
     }
 
     public function testUsersStatusNeverStartsGraceAndListsExemptUser(): void
@@ -264,8 +290,14 @@ final class UserAdminControllerTest extends TestCase
         [$status, $data] = $this->api('GET', '/users/status', $reader['token'], null, ['ids' => [$target, $exempt['id']]]);
 
         static::assertSame(200, $status, (string) json_encode($data));
-        static::assertSame(['configured' => false, 'exempt' => false, 'inGrace' => true], $data['users'][$target]);
-        static::assertSame(['configured' => false, 'exempt' => true, 'inGrace' => false], $data['users'][$exempt['id']]);
+        static::assertSame(
+            ['configured' => false, 'exempt' => false, 'inGrace' => true, 'types' => []],
+            $data['users'][$target]
+        );
+        static::assertSame(
+            ['configured' => false, 'exempt' => true, 'inGrace' => false, 'types' => []],
+            $data['users'][$exempt['id']]
+        );
         static::assertNull($this->states()->get($target)->graceStartedAt, 'reading the status must not start the grace period');
         static::assertSame(0, $this->rowCount('mucki_admin_2fa_user_state', $target));
     }
@@ -296,6 +328,14 @@ final class UserAdminControllerTest extends TestCase
         $previous = $this->userId;
         $this->userId = $userId;
         $this->addConfirmedTotp();
+        $this->userId = $previous;
+    }
+
+    private function addConfirmedEmailFor(string $userId, string $address): void
+    {
+        $previous = $this->userId;
+        $this->userId = $userId;
+        $this->addConfirmedEmail($address);
         $this->userId = $previous;
     }
 

@@ -104,4 +104,25 @@ class SettingsTest extends TestCase
 
         static::assertSame([MethodType::Totp], $settings->getEnabledMethods());
     }
+
+    public function testEmailOnlyIsForbiddenByDefault(): void
+    {
+        static::assertFalse($this->settings()->isEmailOnlyAllowed());
+        static::assertFalse($this->settings(['MuckiAdmin2FA.config.allowEmailOnly' => false])->isEmailOnlyAllowed());
+        static::assertTrue($this->settings(['MuckiAdmin2FA.config.allowEmailOnly' => true])->isEmailOnlyAllowed());
+    }
+
+    public function testEnabledMethodsReadsTotpAndEmail(): void
+    {
+        $settings = $this->settings(['MuckiAdmin2FA.config.enabledMethods' => ['totp', 'email']]);
+
+        static::assertSame([MethodType::Totp, MethodType::Email], $settings->getEnabledMethods());
+    }
+
+    public function testStoredTotpOnlyStaysTotpOnly(): void
+    {
+        $settings = $this->settings(['MuckiAdmin2FA.config.enabledMethods' => ['totp']]);
+
+        static::assertSame([MethodType::Totp], $settings->getEnabledMethods(), 'old shops keep their choice');
+    }
 }

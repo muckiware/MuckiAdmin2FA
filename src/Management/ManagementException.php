@@ -28,13 +28,36 @@ final class ManagementException extends ShopwareHttpException
     public const CODE_ADMIN_TARGET_FORBIDDEN = 'MUCKI_ADMIN_2FA__ADMIN_TARGET_FORBIDDEN';
     public const CODE_NO_METHOD = 'MUCKI_ADMIN_2FA__NO_METHOD';
     public const CODE_CHALLENGE_PREFIX = 'MUCKI_ADMIN_2FA__CHALLENGE_';
+    public const CODE_EMAIL_THROTTLED = 'MUCKI_ADMIN_2FA__EMAIL_THROTTLED';
+    public const CODE_EMAIL_FAILED = 'MUCKI_ADMIN_2FA__EMAIL_FAILED';
+    public const CODE_METHOD_NOT_ALLOWED = 'MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED';
 
+    /**
+     * @param array<string, int|string> $meta extra members of errors[0].meta next to the core's "parameters"
+     */
     private function __construct(
         private readonly int $status,
         private readonly string $errorCode,
         string $message,
+        private readonly array $meta = [],
     ) {
         parent::__construct($message);
+    }
+
+    /**
+     * Same shape as the core renders it; only errors with extra meta get additional members in "meta" (the core's
+     * ErrorData shape does not list them, the ErrorResponseFactory renders them unchanged in 6.6 and 6.7).
+     *
+     * @return \Generator<array<string, mixed>>
+     */
+    public function getErrors(bool $withTrace = false): \Generator
+    {
+        $error = $this->getCommonErrorData($withTrace);
+        if ($this->meta !== []) {
+            $error['meta'] = array_merge($error['meta'], $this->meta);
+        }
+
+        yield $error;
     }
 
     public function getStatusCode(): int
@@ -96,6 +119,45 @@ final class ManagementException extends ShopwareHttpException
             Response::HTTP_UNAUTHORIZED,
             self::CODE_CHALLENGE_PREFIX . strtoupper((string) preg_replace('/[^a-z]/', '', $reason)),
             'The challenge cannot be used.'
+        );
+    }
+
+    /**
+     * @param int $retryAfter seconds until the next code mail may be requested; 0 = the challenge is exhausted, only
+     *                        a new login helps
+     */
+    public static function emailThrottled(int $retryAfter): self
+    {
+        // No Retry-After header: the core ErrorResponseFactory only passes headers of OAuth exceptions (6.6 and 6.7).
+        return new self(
+            Response::HTTP_TOO_MANY_REQUESTS,
+            self::CODE_EMAIL_THROTTLED,
+            'No further code mail can be sent right now.',
+            ['retry_after' => max(0, $retryAfter)]
+        );
+    }
+
+    /**
+     * Never reveals the reason (transport error, delivery disabled, ...); the mailer logs it without the address.
+     */
+    public static function emailFailed(): self
+    {
+        return new self(
+            Response::HTTP_SERVICE_UNAVAILABLE,
+            self::CODE_EMAIL_FAILED,
+            'The code mail could not be sent.'
+        );
+    }
+
+    /**
+     * The operator does not allow setting up this method type (enabledMethods, allowEmailOnly).
+     */
+    public static function methodNotAllowed(): self
+    {
+        return new self(
+            Response::HTTP_FORBIDDEN,
+            self::CODE_METHOD_NOT_ALLOWED,
+            'This method cannot be set up.'
         );
     }
 }

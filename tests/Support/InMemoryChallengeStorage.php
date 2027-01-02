@@ -19,6 +19,9 @@ use MuckiAdmin2FA\Persistence\ChallengeStorage;
  */
 final class InMemoryChallengeStorage implements ChallengeStorage
 {
+    /** Simulates a storage error while the e-mail code is stored (thrown by storeEmailCode()). */
+    public ?\Throwable $storeEmailCodeFailure = null;
+
     /** @var array<string, ChallengeRecord> keyed by id */
     public array $rows = [];
 
@@ -36,6 +39,11 @@ final class InMemoryChallengeStorage implements ChallengeStorage
         }
 
         return null;
+    }
+
+    public function findById(string $id): ?ChallengeRecord
+    {
+        return $this->rows[$id] ?? null;
     }
 
     public function reserveAttempt(string $id, int $max): bool
@@ -72,6 +80,84 @@ final class InMemoryChallengeStorage implements ChallengeStorage
         );
     }
 
+    public function reserveEmailSend(string $id, \DateTimeImmutable $now, int $minGapSeconds, int $maxSends): bool
+    {
+        $r = $this->rows[$id] ?? null;
+        if ($r === null) {
+            return false;
+        }
+        $gapOk = $r->emailLastSentAt === null || $r->emailLastSentAt <= $now->modify('-' . $minGapSeconds . ' seconds');
+        if ($r->consumedAt !== null || $r->emailSendCount >= $maxSends || !$gapOk) {
+            return false;
+        }
+        $this->change($id, ['emailSendCount' => $r->emailSendCount + 1, 'emailLastSentAt' => $now]);
+
+        return true;
+    }
+
+    public function storeEmailCode(string $id, string $hash, \DateTimeImmutable $expiresAt): void
+    {
+        if ($this->storeEmailCodeFailure !== null) {
+            throw $this->storeEmailCodeFailure;
+        }
+        if (isset($this->rows[$id])) {
+            $this->change($id, ['emailCodeHash' => $hash, 'emailCodeExpiresAt' => $expiresAt]);
+        }
+    }
+
+    public function clearEmailCode(string $id): void
+    {
+        if (isset($this->rows[$id])) {
+            $this->change($id, ['emailCodeHash' => null, 'emailCodeExpiresAt' => null]);
+        }
+    }
+
+    public function consumeEmailCode(string $id, string $hash, \DateTimeImmutable $now): bool
+    {
+        $r = $this->rows[$id] ?? null;
+        if ($r === null || $r->emailCodeHash === null || $r->emailCodeExpiresAt === null || $r->emailCodeExpiresAt <= $now) {
+            return false;
+        }
+        if (!hash_equals($r->emailCodeHash, $hash)) {
+            return false;
+        }
+        $this->clearEmailCode($id);
+
+        return true;
+    }
+
+    public function releaseEmailSend(string $id): void
+    {
+        if (isset($this->rows[$id])) {
+            $this->change($id, ['emailSendCount' => max(0, $this->rows[$id]->emailSendCount - 1)]);
+        }
+    }
+
+    public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void
+    {
+        if (isset($this->rows[$id])) {
+            $this->change($id, [
+                'emailSendCount' => max(0, $this->rows[$id]->emailSendCount - 1),
+                'emailLastSentAt' => $previousLastSentAt,
+            ]);
+        }
+    }
+
+    public function findOpenByPendingMethod(string $userId, string $methodId): ?ChallengeRecord
+    {
+        $found = null;
+        foreach ($this->rows as $r) {
+            if ($r->userId !== $userId || $r->pendingMethodId !== $methodId || $r->consumedAt !== null) {
+                continue;
+            }
+            if ($found === null || $r->createdAt >= $found->createdAt) {
+                $found = $r;
+            }
+        }
+
+        return $found;
+    }
+
     /**
      * @param array<string, mixed> $changes
      */
@@ -91,6 +177,10 @@ final class InMemoryChallengeStorage implements ChallengeStorage
             $v['expiresAt'],
             $v['consumedAt'],
             $v['createdAt'],
+            $v['emailCodeHash'],
+            $v['emailCodeExpiresAt'],
+            $v['emailSendCount'],
+            $v['emailLastSentAt'],
         );
     }
 }

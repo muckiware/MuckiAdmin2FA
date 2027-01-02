@@ -4,6 +4,7 @@ import ensureSnippets from '../../snippet';
 import { PRIVILEGE_EXEMPT, PRIVILEGE_RESET } from '../../acl';
 import { apiErrorCode } from '../../helper/profile-status';
 import { enrolmentText } from '../../helper/enrolment';
+import methodTypeLabel from '../../helper/method-type';
 import { USER_STATE_ACTIVE, USER_STATE_EXEMPT, USER_STATE_GRACE, statusMap, userState } from '../../helper/user-status';
 
 const { Mixin } = Shopware;
@@ -134,6 +135,17 @@ export default {
                 'mucki-admin-2fa.userAdmin.lastEnrolment',
                 'mucki-admin-2fa.userAdmin.lastEnrolmentDateOnly',
             );
+        },
+
+        /**
+         * Labels of the usable method types (status.types), e.g. "Authenticator-App, E-Mail-Code".
+         */
+        methodTypesText() {
+            const types = Array.isArray(this.status?.types) ? this.status.types : [];
+
+            return types
+                .map((type) => methodTypeLabel(this, type))
+                .join(', ');
         },
 
         statusVariant() {
