@@ -47,6 +47,15 @@ final class Defaults
     /** Method types that can be verified in this release; others are never offered. */
     public const IMPLEMENTED_METHODS = ['totp', 'email'];
 
+    public const PASSKEY_GRANT_TYPE = 'mucki_passkey';
+    public const PASSKEY_TICKET_TTL_SECONDS = 300;
+    public const PASSKEY_TIMEOUT_SECONDS = 120;
+    public const PASSKEY_MAX_PER_USER = 10;
+    public const PASSKEY_PENDING_TTL_SECONDS = 300;
+    public const TICKET_PURPOSE_LOGIN = 'passkey_login';
+    public const TICKET_PURPOSE_VERIFY = 'passkey_verify';
+    public const RESPONSE_USER = 'mucki_2fa_user';
+
     public const PURPOSE_LOGIN = 'login';
     public const PURPOSE_SETUP = 'setup';
     public const PURPOSE_PROFILE = 'profile';

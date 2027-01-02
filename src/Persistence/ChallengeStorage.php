@@ -74,6 +74,11 @@ interface ChallengeStorage
     public function undoEmailReservation(string $id, ?\DateTimeImmutable $previousLastSentAt): void;
 
     /**
+     * Stores the raw WebAuthn challenge (random bytes) of the running ceremony, replacing any previous one.
+     */
+    public function setWebauthnChallenge(string $id, string $challenge): void;
+
+    /**
      * Newest unconsumed challenge of the user with this pending method. Expiry is NOT checked here: the caller does.
      */
     public function findOpenByPendingMethod(string $userId, string $methodId): ?ChallengeRecord;

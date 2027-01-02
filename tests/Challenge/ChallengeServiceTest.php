@@ -113,6 +113,17 @@ final class ChallengeServiceTest extends TestCase
         static::assertNull($c->pendingMethodId);
     }
 
+    public function testResolveExposesWebauthnChallenge(): void
+    {
+        $token = $this->issue();
+        static::assertNull($this->service->resolve($token, 'administration')->webauthnChallenge);
+
+        $id = $this->service->resolve($token, 'administration')->id;
+        $this->storage->setWebauthnChallenge($id, 'raw-bytes');
+
+        static::assertSame('raw-bytes', $this->service->resolve($token, 'administration')->webauthnChallenge);
+    }
+
     public function testResolveRejectsUnknownToken(): void
     {
         $this->assertReason('invalid', fn () => $this->service->resolve('nope', 'administration'));

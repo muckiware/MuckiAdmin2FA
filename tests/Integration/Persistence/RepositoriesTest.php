@@ -16,6 +16,9 @@ use MuckiAdmin2FA\Persistence\ChallengeRecord;
 use MuckiAdmin2FA\Persistence\ChallengeRepository;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Persistence\MethodRecord;
+use MuckiAdmin2FA\Persistence\PasskeyRecord;
+use MuckiAdmin2FA\Persistence\PasskeyRepository;
+use MuckiAdmin2FA\Persistence\UsedTicketRepository;
 use MuckiAdmin2FA\Persistence\MethodRepository;
 use MuckiAdmin2FA\Persistence\RecoveryCodeRepository;
 use MuckiAdmin2FA\Persistence\TrustedDeviceRecord;
@@ -492,6 +495,117 @@ final class RepositoriesTest extends TestCase
         $repository->releaseEmailSend($this->userId);
         $repository->releaseEmailSend($this->userId);
         static::assertSame(0, $repository->get($this->userId)->emailWindowCount, 'floor 0');
+    }
+
+    public function testPasskeyInsertFindAndListForUser(): void
+    {
+        $repository = new PasskeyRepository($this->connection);
+        $record = $this->insertPasskey($repository, "\x01\x02cred", 'example.test', ['internal', 'hybrid']);
+
+        $found = $repository->findByCredential("\x01\x02cred", 'example.test');
+        static::assertNotNull($found);
+        static::assertSame($record->methodId, $found->methodId);
+        static::assertSame($this->userId, $found->userId);
+        static::assertSame("\x01\x02cred", $found->credentialId);
+        static::assertSame('PEM-KEY', $found->publicKey);
+        static::assertSame(0, $found->signCount);
+        static::assertSame(str_repeat('ab', 16), $found->aaguid);
+        static::assertSame(['internal', 'hybrid'], $found->transports);
+        static::assertNull($found->updatedAt);
+        static::assertSame('2026-01-02 03:04:05.123', $found->createdAt->format('Y-m-d H:i:s.v'));
+        static::assertEquals($found, $repository->find($record->methodId));
+        static::assertNull($repository->find(Uuid::randomHex()));
+        static::assertNull($repository->findByCredential("\x01\x02cred", 'other.test'));
+        static::assertCount(1, $repository->listForUser($this->userId));
+        static::assertSame([], $repository->listForUser(Uuid::randomHex()));
+    }
+
+    public function testPasskeyCredentialUniquePerRpId(): void
+    {
+        $repository = new PasskeyRepository($this->connection);
+        $this->insertPasskey($repository, 'same-cred', 'a.test');
+        $this->insertPasskey($repository, 'same-cred', 'b.test');
+
+        static::assertCount(2, $repository->listForUser($this->userId));
+        $this->expectException(\Doctrine\DBAL\Exception\UniqueConstraintViolationException::class);
+        $this->insertPasskey($repository, 'same-cred', 'a.test');
+    }
+
+    public function testPasskeyUpdateUsageIsConditional(): void
+    {
+        $repository = new PasskeyRepository($this->connection);
+        $record = $this->insertPasskey($repository, 'cred-usage', 'example.test');
+        $at = new \DateTimeImmutable('2026-02-03 04:05:06.789', new \DateTimeZone('UTC'));
+
+        static::assertFalse($repository->updateUsage($record->methodId, 5, 6, $at), 'mismatching previous count');
+        $unchanged = $repository->find($record->methodId);
+        static::assertNotNull($unchanged);
+        static::assertSame(0, $unchanged->signCount);
+        static::assertNull($unchanged->updatedAt);
+
+        static::assertTrue($repository->updateUsage($record->methodId, 0, 7, $at));
+        static::assertFalse($repository->updateUsage($record->methodId, 0, 8, $at), 'replay loses');
+        $updated = $repository->find($record->methodId);
+        static::assertNotNull($updated);
+        static::assertSame(7, $updated->signCount);
+        static::assertSame('2026-02-03 04:05:06.789', $updated->updatedAt?->format('Y-m-d H:i:s.v'));
+    }
+
+    public function testPasskeyRowsVanishWithMethodAndUser(): void
+    {
+        $repository = new PasskeyRepository($this->connection);
+        $first = $this->insertPasskey($repository, 'cred-1', 'example.test');
+        $this->insertPasskey($repository, 'cred-2', 'example.test');
+
+        $this->connection->delete('mucki_admin_2fa_method', ['id' => Uuid::fromHexToBytes($first->methodId)]);
+        static::assertNull($repository->find($first->methodId));
+        static::assertCount(1, $repository->listForUser($this->userId));
+
+        $this->userRepository()->delete([['id' => $this->userId]], Context::createDefaultContext());
+        static::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_passkey'));
+    }
+
+    public function testUsedTicketConsumeOnceAndPurgesExpired(): void
+    {
+        $repository = new UsedTicketRepository($this->connection);
+        $utc = new \DateTimeZone('UTC');
+        $now = new \DateTimeImmutable('2026-05-01 10:00:00', $utc);
+        $hash = hash('sha256', 'ticket');
+
+        static::assertTrue($repository->consume($hash, $now->modify('+5 minutes'), $now));
+        static::assertFalse($repository->consume($hash, $now->modify('+5 minutes'), $now), 'second use');
+
+        $later = $now->modify('+6 minutes');
+        static::assertTrue($repository->consume(hash('sha256', 'other'), $later->modify('+5 minutes'), $later));
+        static::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM mucki_admin_2fa_passkey_ticket'), 'expired row purged');
+        static::assertTrue($repository->consume($hash, $later->modify('+5 minutes'), $later), 'purged hash is usable again');
+    }
+
+    public function testSetWebauthnChallenge(): void
+    {
+        $repository = new ChallengeRepository($this->connection, new Clock());
+        [$id] = $this->insertChallenge($repository, 'webauthn');
+        static::assertNull($repository->findById($id)?->webauthnChallenge);
+
+        $challenge = random_bytes(32);
+        $repository->setWebauthnChallenge($id, $challenge);
+
+        static::assertSame($challenge, $repository->findById($id)?->webauthnChallenge);
+        static::assertSame($challenge, $repository->findByTokenHash(hash('sha256', 'webauthn'))?->webauthnChallenge);
+    }
+
+    /**
+     * @param list<string> $transports
+     */
+    private function insertPasskey(PasskeyRepository $repository, string $credentialId, string $rpId, array $transports = []): PasskeyRecord
+    {
+        $methodId = Uuid::randomHex();
+        $createdAt = new \DateTimeImmutable('2026-01-02 03:04:05.123', new \DateTimeZone('UTC'));
+        (new MethodRepository($this->connection, new Clock()))->insert(new MethodRecord($methodId, $this->userId, 'passkey', 'Key', 'x', null, null, null, $createdAt));
+        $record = new PasskeyRecord($methodId, $this->userId, $credentialId, 'PEM-KEY', $rpId, 0, str_repeat('ab', 16), $transports, $createdAt);
+        $repository->insert($record);
+
+        return $record;
     }
 
     /**

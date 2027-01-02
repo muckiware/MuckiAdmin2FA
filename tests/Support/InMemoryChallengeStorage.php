@@ -143,6 +143,13 @@ final class InMemoryChallengeStorage implements ChallengeStorage
         }
     }
 
+    public function setWebauthnChallenge(string $id, string $challenge): void
+    {
+        if (isset($this->rows[$id])) {
+            $this->change($id, ['webauthnChallenge' => $challenge]);
+        }
+    }
+
     public function findOpenByPendingMethod(string $userId, string $methodId): ?ChallengeRecord
     {
         $found = null;
@@ -181,6 +188,7 @@ final class InMemoryChallengeStorage implements ChallengeStorage
             $v['emailCodeExpiresAt'],
             $v['emailSendCount'],
             $v['emailLastSentAt'],
+            $v['webauthnChallenge'],
         );
     }
 }

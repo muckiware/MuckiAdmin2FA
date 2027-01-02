@@ -27,6 +27,7 @@ final readonly class Challenge
         public string $purpose,
         public ?string $pendingMethodId,
         public \DateTimeImmutable $expiresAt,
+        public ?string $webauthnChallenge = null,
     ) {
     }
 }

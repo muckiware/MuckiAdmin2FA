@@ -184,6 +184,15 @@ final class ChallengeRepository implements ChallengeStorage
         return $row === false ? null : $this->hydrate($row);
     }
 
+    public function setWebauthnChallenge(string $id, string $challenge): void
+    {
+        $this->connection->update(
+            Schema::TABLE_CHALLENGE,
+            ['webauthn_challenge' => $challenge],
+            ['id' => Uuid::fromHexToBytes($id)]
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      */
@@ -208,6 +217,7 @@ final class ChallengeRepository implements ChallengeStorage
             Time::fromDbOrNull($row['email_code_expires_at']),
             (int) $row['email_send_count'],
             Time::fromDbOrNull($row['email_last_sent_at']),
+            $row['webauthn_challenge'] === null ? null : (string) $row['webauthn_challenge'],
         );
     }
 }

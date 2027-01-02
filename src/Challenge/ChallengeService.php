@@ -83,7 +83,7 @@ final readonly class ChallengeService
             throw new ChallengeException(ChallengeException::EXPIRED);
         }
 
-        return new Challenge($row->id, $row->userId, $row->clientId, $row->scopes, $row->purpose, $row->pendingMethodId, $row->expiresAt);
+        return new Challenge($row->id, $row->userId, $row->clientId, $row->scopes, $row->purpose, $row->pendingMethodId, $row->expiresAt, $row->webauthnChallenge);
     }
 
     /**

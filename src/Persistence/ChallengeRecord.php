@@ -35,6 +35,7 @@ final readonly class ChallengeRecord
         public ?\DateTimeImmutable $emailCodeExpiresAt = null,
         public int $emailSendCount = 0,
         public ?\DateTimeImmutable $emailLastSentAt = null,
+        public ?string $webauthnChallenge = null,
     ) {
     }
 }

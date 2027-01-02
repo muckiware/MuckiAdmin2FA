@@ -43,7 +43,7 @@ final class SetupMethodOfferTest extends TestCase
         static::assertSame($expected, $offer->offered());
         static::assertSame(in_array('email', $expected, true), $offer->offers(MethodType::Email));
         static::assertSame(in_array('totp', $expected, true), $offer->offers(MethodType::Totp));
-        static::assertFalse($offer->offers(MethodType::Webauthn));
+        static::assertFalse($offer->offers(MethodType::Passkey));
     }
 
     /**
@@ -56,7 +56,7 @@ final class SetupMethodOfferTest extends TestCase
         yield 'email first, allowed' => [[MethodType::Email, MethodType::Totp], true, ['email', 'totp']];
         yield 'email only, allowed' => [[MethodType::Email], true, ['email']];
         yield 'email only, forbidden: totp fallback' => [[MethodType::Email], false, ['totp']];
-        yield 'not implemented only: totp fallback' => [[MethodType::Webauthn], true, ['totp']];
+        yield 'not implemented only: totp fallback' => [[MethodType::Passkey], true, ['totp']];
         yield 'nothing enabled: totp fallback' => [[], true, ['totp']];
     }
 }

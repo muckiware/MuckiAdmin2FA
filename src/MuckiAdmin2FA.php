@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use MuckiAdmin2FA\Migration\Migration1798714800CreateTables;
 use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
 use MuckiAdmin2FA\Migration\Migration1798887660EmailMailTemplates;
+use MuckiAdmin2FA\Migration\Migration1798974000Passkey;
 use Shopware\Core\Framework\Plugin;
 use Shopware\Core\Framework\Plugin\Context\UninstallContext;
 
@@ -38,7 +39,7 @@ class MuckiAdmin2FA extends Plugin
         /** @var Connection $connection */
         $connection = $this->container->get(Connection::class);
         $this->removeMailTemplates($connection);
-        foreach (Migration1798714800CreateTables::TABLES as $table) {
+        foreach ([...Migration1798974000Passkey::TABLES, ...Migration1798714800CreateTables::TABLES] as $table) {
             $connection->executeStatement('DROP TABLE IF EXISTS `' . $table . '`');
         }
     }

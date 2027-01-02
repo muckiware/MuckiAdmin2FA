@@ -15,5 +15,5 @@ enum MethodType: string
 {
     case Totp = 'totp';
     case Email = 'email';
-    case Webauthn = 'webauthn';
+    case Passkey = 'passkey';
 }

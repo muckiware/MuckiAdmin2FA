@@ -32,6 +32,14 @@
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
         </service>
 
+        <service id="MuckiAdmin2FA\Persistence\PasskeyRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+
+        <service id="MuckiAdmin2FA\Persistence\UsedTicketRepository">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+        </service>
+
         <service id="MuckiAdmin2FA\Persistence\UserStateRepository">
             <argument type="service" id="Doctrine\DBAL\Connection"/>
             <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>

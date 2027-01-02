@@ -223,7 +223,7 @@ final class LoginGateTest extends TestCase
     public function testSetupRequiredListsEnabledMethods(): void
     {
         $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
-        $settings = $this->settings(Policy::Required, [MethodType::Webauthn, MethodType::Totp, MethodType::Email], 7);
+        $settings = $this->settings(Policy::Required, [MethodType::Passkey, MethodType::Totp, MethodType::Email], 7);
 
         $d = $this->decide($this->gate($settings));
 
@@ -445,7 +445,7 @@ final class LoginGateTest extends TestCase
         yield 'both, email only forbidden' => [[MethodType::Totp, MethodType::Email], false, ['totp']];
         yield 'both, email only allowed' => [[MethodType::Totp, MethodType::Email], true, ['totp', 'email']];
         yield 'email first, allowed' => [[MethodType::Email, MethodType::Totp], true, ['email', 'totp']];
-        yield 'not implemented only' => [[MethodType::Webauthn], true, ['totp']];
+        yield 'not implemented only' => [[MethodType::Passkey], true, ['totp']];
         yield 'email only, forbidden' => [[MethodType::Email], false, ['totp']];
     }
 }

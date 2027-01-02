@@ -17,6 +17,7 @@ use MuckiAdmin2FA\Migration\Migration1798801200EnrolmentAudit;
 use MuckiAdmin2FA\Migration\Migration1798801260EnrolmentMailTemplate;
 use MuckiAdmin2FA\Migration\Migration1798887600EmailCode;
 use MuckiAdmin2FA\Migration\Migration1798887660EmailMailTemplates;
+use MuckiAdmin2FA\Migration\Migration1798974000Passkey;
 use MuckiAdmin2FA\MuckiAdmin2FA;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Framework\Context;
@@ -52,6 +53,7 @@ final class UninstallTest extends TestCase
         (new Migration1798801260EnrolmentMailTemplate())->update($this->connection);
         (new Migration1798887600EmailCode())->update($this->connection);
         (new Migration1798887660EmailMailTemplates())->update($this->connection);
+        (new Migration1798974000Passkey())->update($this->connection);
     }
 
 
@@ -60,6 +62,9 @@ final class UninstallTest extends TestCase
         $this->uninstall(false);
 
         foreach (Migration1798714800CreateTables::TABLES as $table) {
+            static::assertFalse($this->tableExists($table), $table);
+        }
+        foreach (Migration1798974000Passkey::TABLES as $table) {
             static::assertFalse($this->tableExists($table), $table);
         }
         foreach (self::MAIL_TYPES as $type) {
@@ -73,6 +78,9 @@ final class UninstallTest extends TestCase
         $this->uninstall(true);
 
         foreach (Migration1798714800CreateTables::TABLES as $table) {
+            static::assertTrue($this->tableExists($table), $table);
+        }
+        foreach (Migration1798974000Passkey::TABLES as $table) {
             static::assertTrue($this->tableExists($table), $table);
         }
         foreach (self::MAIL_TYPES as $type) {
@@ -134,6 +142,23 @@ final class UninstallTest extends TestCase
             }
         }
         static::assertSame(1798887600, $migration->getCreationTimestamp());
+    }
+
+    public function testPasskeyMigrationIsIdempotent(): void
+    {
+        $migration = new Migration1798974000Passkey();
+
+        $migration->update($this->connection);
+        $migration->update($this->connection);
+
+        foreach (Migration1798974000Passkey::TABLES as $table) {
+            static::assertTrue($this->tableExists($table), $table);
+        }
+        static::assertNotFalse($this->connection->fetchOne(
+            'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c',
+            ['t' => Migration1798714800CreateTables::TABLE_CHALLENGE, 'c' => 'webauthn_challenge']
+        ));
+        static::assertSame(1798974000, $migration->getCreationTimestamp());
     }
 
     private function uninstall(bool $keepUserData): void
