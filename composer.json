@@ -1,7 +1,7 @@
 {
 	"name" : "muckiware/admin-2fa-plugin",
 	"description" : "Muckiware Admin 2FA Plugin for Shopware 6, two-factor login for the administration",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"keywords": [
 		"shopware6",
 		"administration",

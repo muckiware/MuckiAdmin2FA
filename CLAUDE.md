@@ -1,8 +1,9 @@
 # MuckiAdmin2FA — Claude context
 
-Two-factor login (TOTP) for the Shopware 6 administration. Namespace `MuckiAdmin2FA\`, not `LightsOn\`.
-Stage 1 (core + TOTP) is done (0.1.0); stage 2 (e-mail code) and 3 (passkeys) get their own plans.
-Spec: `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md`, plan: `docs/superpowers/plans/…stufe1…`.
+Two-factor login (TOTP, e-mail code) for the Shopware 6 administration. Namespace `MuckiAdmin2FA\`, not `LightsOn\`.
+Stage 1 (core + TOTP, 0.1.x) and stage 2 (e-mail code, 0.2.0) are done; stage 3 (passkeys) gets its own plan.
+Specs: `docs/superpowers/specs/2026-12-31-muckiadmin2fa-design.md` (base) and `…2027-01-01-…stufe2-email-design.md`
+(§11 lists where the code deviates); plans: `docs/superpowers/plans/…stufe1…`, `…stufe2-email…`.
 The rulings that matter for future work are listed below.
 
 - Package `muckiware/admin-2fa-plugin`, plugin class `MuckiAdmin2FA\MuckiAdmin2FA`, Shopware 6.6/6.7, PHP 8.3–8.5.
@@ -25,7 +26,22 @@ The rulings that matter for future work are listed below.
 - Persistence: plain DBAL repositories behind `*Storage` interfaces (unit-test seams, in-memory fakes in
   `tests/Support`). Single-use/replay via conditional UPDATEs (`markUsed`, `markConsumed`, `reserveAttempt`);
   lockout atomic in SQL. Tables `mucki_admin_2fa_*`, FK `ON DELETE CASCADE` on `user`.
-- `Management/TwoFactorManager` + controllers (`me`, `users`, `challenge/totp`) + CLI (`reset`, `status`).
+- `Management/TwoFactorManager` + controllers (`me`, `users`, `challenge/totp`, `challenge/email`) + CLI (`reset`,
+  `status`). Split out of the manager: `EmailEnrolment` (profile + forced e-mail setup, `sendCode` maps throttled →
+  429 / failed → 503), `EnrolmentGate` (operator gate for profile setups), `StatusReport` (`me`, `users/status`),
+  `MethodConfirmation` (common end of a profile setup: confirm + audit + recovery codes + notifier),
+  `PendingMethods` (stale cleanup, `replace` of a challenge's pending method).
+- `Policy/SetupMethodOffer`: the one rule which types a forced setup offers (enabled ∩ implemented, e-mail only with
+  `allowEmailOnly`, never empty → TOTP). `LoginGate::offeredSetupMethods()` and `EmailEnrolment` use it.
+- `Email/*`: `EmailCodeService` (send/verify/hint on a resolved challenge; code only as HMAC bound to the challenge),
+  `SendLimiter` (challenge gap/max 5, user gap/10 per hour, exact rollback), `CodeMailer` (renders template
+  `mucki_admin_2fa.email_code`, mirrors core sender/delivery switches, no BCC, never throws, logs failures itself),
+  `CodeTransport`/`MailTransport` (sync send via lazy `mailer.transports`, bypassing the message bus),
+  `TwoFactorCodeEmail` (marker class) + `CodeMailFailureSubscriber` (stops `FailedMessageEvent` for code mails only,
+  prio 100 > core 0), `UsableMethods` (confirmed methods usable now; e-mail bound to the encrypted address
+  fingerprint), `EmailAddress` (normalise/mask/fingerprint), `EmailChangeSubscriber` (`PreWriteValidationEvent`
+  collects old addresses, `user.written` notifies) + `EmailChangeNotifier` (log + mail to the OLD address via core
+  `MailService`, template `mucki_admin_2fa.email_changed`).
 - Drift guards: `tests/OAuth/CoreDriftTest` (unit) and `tests/Integration/OAuth/CoreWiringDriftTest`. If they fail
   after a Shopware update, re-check the mirrored core code before adjusting the expected strings.
 
@@ -33,9 +49,43 @@ The rulings that matter for future work are listed below.
 
 - Grace period starts once per user and is never reset (not by policy switch, not by reset). Reset also lifts the
   lock and deletes open challenges; a remembered device skips only the challenge, never `setupRequired`.
-- Removing a method from `enabledMethods` only blocks new setups. `IMPLEMENTED_METHODS = ['totp']`; stage 2 must
-  re-add an operator gate in `startTotpSetup`-like entry points.
-- `/users/status` answers `{users: {<id>: {configured, exempt, inGrace}}}` (spec adjusted); `lastEnrolment {at, via, ip}`
+- Removing a method from `enabledMethods` only blocks new setups. `IMPLEMENTED_METHODS = ['totp', 'email']`; the
+  operator gate is back: profile entry points (start, resend, confirm – re-checked) call
+  `EnrolmentGate::assertCanEnrol` (403 `MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED`), the forced setup uses
+  `SetupMethodOffer` (also enforced in `/challenge/email` before a pending row is created). Both rules coincide for
+  users without a usable method. Stage 3 (passkeys) needs the same gate in its entry points.
+- "Usable" ≠ "confirmed": login, `configured`, `users/status.types` and the auto-send use `UsableMethods`; an e-mail
+  method whose address changed stays in the DB but is unusable (derived, never flagged). Auto-send only when e-mail
+  is the only usable type. "First method" (fresh recovery codes) = no usable confirmed method.
+- Send limits (R3/R7): a reservation counts immediately; a failed send is undone exactly
+  (`ChallengeStorage::undoEmailReservation(id, previousLastSentAt)`, `UserStateStorage::releaseEmailSend` decrements
+  the hourly count) but keeps the 60 s gap. Challenge exhausted → `retry_after` 0 (= new login). Callers must resolve
+  the challenge (not consumed/expired) before `EmailCodeService::send`.
+- R8 test seam: `CodeTransport` is a public service id; `src/Resources/config/services_test.xml` binds a recording
+  fake from `tests/Support` (loaded by Shopware only in `APP_ENV=test`, export-ignored in `.gitattributes`, forbidden
+  in the release zip by `tests/Artifacts/release-archive-test.sh`). `tests/TestBootstrap.php` registers the test PSR-4
+  mapping **before** the kernel boots (Composer caches failed lookups; a cold container would break). Integration
+  tests that can trigger code mails use the trait `tests/Integration/Support/CodeTransportTestBehaviour`.
+- R9: no sender → failed (`email_code_failed`, reason `no_sender`); `core.staging` true → disabled in 6.6 and 6.7;
+  `disableDelivery` → disabled. Disabled/failed is always reported to the user (401 `email_error`, 503), never silent.
+- R13: `CodeMailer` never throws, so `EmailCodeService` does not clear the code in its catch (the catch only covers
+  store failures). A correct password never turns into a 500 because of the e-mail side (auto-send catches Throwable
+  → `send_failed`, `resend_in` 60).
+- R14: confirming an e-mail setup requires the pending method to be bound to the current address; a profile
+  challenge (purpose `profile`, TTL 600 s) is verified only by `/me/email/{id}/confirm`, never by the `mucki_2fa`
+  grant (rejected before an attempt is reserved; `FactorVerifier` whitelists purposes).
+- R16/R18: errors of `/challenge/email` and `/me/email*` are `ManagementException` codes
+  (`__EMAIL_THROTTLED` 429 + `meta.retry_after`, `__EMAIL_FAILED` 503, `__METHOD_NOT_ALLOWED` 403); `mucki_2fa_*` names
+  stay for the OAuth payload (the `OAUTH_ERROR_EMAIL_*` constants in `Defaults` are unused). No `Retry-After` header
+  (core forwards headers only for OAuth exceptions).
+- Pending rows are bounded (T6/R20/R21): at most one pending row per setup challenge (`PendingMethods::replace` →
+  `MethodStorage::deleteUnconfirmed`; refused calls create nothing) and at most one pending e-mail row from the
+  profile (older ones removed only after a successful send; pending methods of an open forced setup are spared).
+  At most one e-mail method per user (checked at start and confirm, not atomic).
+- R22: the address change notice goes out only if an e-mail method was usable with the OLD address and the normalised
+  address changed; already unusable methods and change-back send nothing. R23: notice failures log
+  `email_change_mail_failed` (separate from `email_code_failed`).
+- `/users/status` answers `{users: {<id>: {configured, exempt, inGrace, types}}}` (spec adjusted; `types` = usable types); `lastEnrolment {at, via, ip}`
   only for callers with `mucki_admin_2fa.reset`.
 - Enrolment audit (follow-up 2): `MethodStorage::confirm(id, EnrolmentContext)` is a conditional UPDATE that also
   writes `confirmed_ip/_user_agent/_via`; `Enrolment/EnrolmentNotifier` (log `method_enrolled` + mail via core
@@ -59,6 +109,7 @@ Only via `ddev exec` (run `ddev mutagen sync` first); data providers are `static
 - PHPStan: `ddev exec "cd custom/static-plugins/MuckiAdmin2FA && /var/www/html/vendor/bin/phpstan analyse -c phpstan.neon"`
 - Integration token requests must send the payload also as JSON body: the test browser sets
   `CONTENT_TYPE: application/json`, and the 6.6 PSR bridge then ignores form parameters ("unsupported grant type").
+- `services_test.xml` replaces the mail transport in `APP_ENV=test` (forced by `phpunit.xml`); never ship it.
 - CI: `.github/workflows/ci.yml` (matrix 6.6 × 8.3/8.4, 6.7 × 8.3/8.4/8.5; integration on 6.6/8.4 and 6.7/8.5).
 
 ## Environments

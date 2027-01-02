@@ -207,3 +207,45 @@ Neue Migration (Stufe 1 bleibt unverändert):
 Klassen- und Dateinamen, Aufteilung der Services, ob die Profil-Einrichtung eine eigene Challenge-Laufzeit bekommt,
 Formulierung der Mails und Snippets, konkrete Maskierungsregel (Anfangsbuchstabe + Domain), Einbau in die bestehende
 `FactorVerifier`-/`LoginGate`-Struktur.
+
+## 11. Umsetzungsnotizen (Abweichungen)
+
+Stand 0.2.0 (02.01.2027). Die Spec oben bleibt wie freigegeben; wo Code und Spec abweichen, gilt der Code (Rulings im
+SDD-Ledger, zusammengefasst in `CLAUDE.md`).
+
+- **`POST /challenge/email`** antwortet `200 {resend_in, email_hint}` statt `204 {resend_in}` (die UI zeigt die
+  maskierte Adresse nach dem Versand). Login-Challenge ohne nutzbare E-Mail-Methode bzw. Setup-Challenge, die E-Mail
+  nicht anbietet → `400 MUCKI_ADMIN_2FA__INVALID_INPUT`. Unbrauchbare Challenge → `401 MUCKI_ADMIN_2FA__CHALLENGE_<GRUND>`
+  wie bei `challenge/totp` (Stufe 1), nicht einheitlich `invalid`.
+- **Fehlercodes (R16/R18):** Die Challenge- und Profil-Routen werfen `ManagementException` im Shopware-Fehlerformat:
+  `429 MUCKI_ADMIN_2FA__EMAIL_THROTTLED` mit `errors[0].meta.retry_after` (0 = Challenge erschöpft, neu anmelden),
+  `503 MUCKI_ADMIN_2FA__EMAIL_FAILED`, `403 MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED` (Betreiber-Gate). Die Namen
+  `mucki_2fa_email_throttled`/`_failed` aus §4 werden nicht verwendet (`mucki_2fa_*` bleibt der OAuth-Payload
+  vorbehalten). Kein `Retry-After`-Header: Der Core reicht Header nur bei OAuth-Exceptions durch.
+- **`/me`:** je Methode `usable` statt `valid`, bei E-Mail-Methoden `emailHint` (camelCase, maskierte *aktuelle*
+  Adresse) statt `email_hint`; zusätzlich `emailSetupAllowed` auf oberster Ebene. `configured` zählt nur nutzbare
+  Methoden. `users/status` liefert zusätzlich `types` (nutzbare Methodentypen).
+- **Profil-Routen:** zusätzlich `POST /me/email/{methodId}/resend` → `{resendIn}`. `POST /me/email` →
+  `{methodId, emailHint, resendIn}`, `POST /me/email/{methodId}/confirm` `{code}` → `{recoveryCodes}`. Die
+  Profil-Einrichtung nutzt eine eigene Challenge mit Zweck `profile` und 600 s Laufzeit; sie wird nur von der
+  Confirm-Route geprüft, der Grant `mucki_2fa` lehnt sie ab (R14). Beim Bestätigen muss die Adresse noch dieselbe sein.
+  „Neu bestätigen“ nach Adresswechsel ist ein normaler Start; die unbrauchbare alte Methode wird erst nach erfolgreichem
+  Versand des neuen Codes gelöscht (R20/R21).
+- **Neuer Audit-Fall `email_change_mail_failed`** (error, R23): Fehler der Adresswechsel-Meldung, getrennt von
+  `email_code_failed` (Code-Mail). §7 ist damit um diesen Fall erweitert.
+- **Markierung der Code-Mails:** eigene Klasse `TwoFactorCodeEmail` (erbt direkt von Symfony `Email`) statt Header;
+  `CodeMailFailureSubscriber` auf `FailedMessageEvent` mit Priorität 100 (Core 0).
+- **Transport:** `mailer.transports` wird lazy (Service-Closure) geholt, damit eine kaputte Mail-Konfiguration nur den
+  Versand scheitern lässt, nicht den Login. Kein Absender konfiguriert → gescheitert (`email_code_failed`, Grund
+  `no_sender`); `core.staging` → kein Versand in 6.6 und 6.7 (R9).
+- **Code-Laufzeit:** Die Mail nennt `ceil(effektive Laufzeit / 60)` Minuten; bei Login-Challenges also höchstens 5 (R10).
+- **Auto-Versand:** wenn E-Mail der einzige *nutzbare* Methodentyp ist (eine TOTP-Methode mit nicht mehr
+  entschlüsselbarem Secret zählt trotzdem als nutzbar; eine E-Mail-Methode mit geänderter Adresse nicht).
+  `email_hint` steht immer im 401-Payload (`null`, wenn E-Mail nicht angeboten wird).
+- **Versandgrenzen (R3/R7):** Ein gescheiterter Versand wird exakt zurückgerollt (Challenge-Zähler und letzter
+  Versand, Stundenzähler des Users), die 60-s-Sperre bleibt.
+- **Adresswechsel-Meldung (R22):** nur, wenn eine E-Mail-Methode mit der *alten* Adresse nutzbar war und sich die
+  normalisierte Adresse wirklich ändert; keine Meldung bei schon unbrauchbarer Methode oder beim Zurückändern.
+- **Pending-Zeilen:** höchstens eine unbestätigte Methode pro Setup-Challenge (Wechsel TOTP↔E-Mail löscht die ersetzte,
+  abgelehnte Aufrufe legen nichts an) und höchstens eine unbestätigte E-Mail-Methode aus dem Profil. Pro User höchstens
+  eine E-Mail-Methode, geprüft beim Start und beim Bestätigen (nicht atomar).
