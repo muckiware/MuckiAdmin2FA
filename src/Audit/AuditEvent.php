@@ -39,6 +39,7 @@ enum AuditEvent: string
     case EmailDeliveryDisabled = 'email_delivery_disabled';
     case EmailCodeFailed = 'email_code_failed';
     case EmailMethodInvalidated = 'email_method_invalidated';
+    case EmailChangeMailFailed = 'email_change_mail_failed';
 
     /**
      * PSR-3 level method name.
@@ -68,7 +69,8 @@ enum AuditEvent: string
             self::SecretUndecryptable,
             self::TechnicalError,
             self::EnrolmentMailFailed,
-            self::EmailCodeFailed => 'error',
+            self::EmailCodeFailed,
+            self::EmailChangeMailFailed => 'error',
         };
     }
 }

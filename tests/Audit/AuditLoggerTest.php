@@ -67,7 +67,8 @@ final class AuditLoggerTest extends TestCase
             'ExemptChanged' => 'exempt_changed', 'EmailCodeThrottled' => 'email_code_throttled',
             'EmailDeliveryDisabled' => 'email_delivery_disabled'];
         $error = ['SecretUndecryptable' => 'secret_undecryptable', 'TechnicalError' => 'technical_error',
-            'EnrolmentMailFailed' => 'enrolment_mail_failed', 'EmailCodeFailed' => 'email_code_failed'];
+            'EnrolmentMailFailed' => 'enrolment_mail_failed', 'EmailCodeFailed' => 'email_code_failed',
+            'EmailChangeMailFailed' => 'email_change_mail_failed'];
 
         foreach (['info' => $info, 'warning' => $warning, 'error' => $error] as $level => $cases) {
             foreach ($cases as $name => $value) {
@@ -92,8 +93,8 @@ final class AuditLoggerTest extends TestCase
 
     public function testAllCasesAreCovered(): void
     {
-        $this->assertCount(23, AuditEvent::cases());
-        $this->assertCount(23, iterator_to_array(self::levelProvider()));
+        $this->assertCount(24, AuditEvent::cases());
+        $this->assertCount(24, iterator_to_array(self::levelProvider()));
     }
 
     public function testLoggerExceptionIsSwallowed(): void

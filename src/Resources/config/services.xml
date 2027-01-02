@@ -119,6 +119,26 @@
             <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
         </service>
 
+        <!-- Address change notice to the old address; core MailService like the enrolment mail. -->
+        <service id="MuckiAdmin2FA\Email\EmailChangeNotifier">
+            <argument type="service" id="MuckiAdmin2FA\Enrolment\DbalEnrolmentMailSource"/>
+            <argument type="service" id="Shopware\Core\Content\Mail\Service\MailService"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Settings"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
+        <!-- Remembers the old address between PreWriteValidationEvent and user.written; reset between requests. -->
+        <service id="MuckiAdmin2FA\Email\EmailChangeSubscriber">
+            <argument type="service" id="MuckiAdmin2FA\Persistence\MethodRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Management\UserDirectory"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\UsableMethods"/>
+            <argument type="service" id="MuckiAdmin2FA\Email\EmailChangeNotifier"/>
+            <argument type="service" id="MuckiAdmin2FA\Audit\AuditLogger"/>
+            <tag name="kernel.event_subscriber"/>
+            <tag name="kernel.reset" method="reset"/>
+        </service>
+
         <!-- Code mails go straight to the core transports ("mailer.transports", same id in 6.6 and 6.7), never via the
              async message bus. Lazy (service closure): a broken mail configuration fails only the send, not the login
              services. Public (id = interface); in APP_ENV=test services_test.xml binds a recording fake instead. -->
