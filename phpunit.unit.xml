@@ -46,6 +46,7 @@
             <file>tests/Passkey/PasskeyAssertionTest.php</file>
             <file>tests/Passkey/PasskeyAuthenticatorTest.php</file>
             <file>tests/Passkey/LibraryCallTest.php</file>
+            <file>tests/Passkey/TicketSignerTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

@@ -275,6 +275,12 @@
 
         <service id="MuckiAdmin2FA\Management\UserDirectory" alias="MuckiAdmin2FA\Management\DbalUserDirectory"/>
 
+        <service id="MuckiAdmin2FA\Passkey\TicketSigner">
+            <argument>%env(APP_SECRET)%</argument>
+            <argument type="service" id="MuckiAdmin2FA\Persistence\UsedTicketRepository"/>
+            <argument type="service" id="MuckiAdmin2FA\Service\Clock"/>
+        </service>
+
         <service id="MuckiAdmin2FA\Passkey\RelyingPartyResolver">
             <argument type="service" id="request_stack"/>
         </service>
