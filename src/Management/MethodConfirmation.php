@@ -13,6 +13,8 @@ namespace MuckiAdmin2FA\Management;
 
 use MuckiAdmin2FA\Audit\AuditEvent;
 use MuckiAdmin2FA\Audit\AuditLogger;
+use MuckiAdmin2FA\Core\MethodType;
+use MuckiAdmin2FA\Email\SupersededEmailMethods;
 use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentContext;
 use MuckiAdmin2FA\Enrolment\EnrolmentNotification;
@@ -22,7 +24,8 @@ use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 
 /**
  * The common end of a profile setup (TOTP and e-mail), called after the factor was verified: conditional confirm
- * with the enrolment audit, log, recovery codes for the first method, then the user is notified (never throws).
+ * with the enrolment audit, log, recovery codes for the first method, replaced unusable e-mail methods removed (M3),
+ * then the user is notified (never throws).
  */
 final readonly class MethodConfirmation
 {
@@ -32,6 +35,7 @@ final readonly class MethodConfirmation
         private AuditLogger $audit,
         private EnrolmentNotification $enrolmentNotification,
         private UsableMethods $usableMethods,
+        private SupersededEmailMethods $superseded,
     ) {
     }
 
@@ -51,6 +55,9 @@ final readonly class MethodConfirmation
         }
         $this->audit->log(AuditEvent::MethodAdded, ['user' => $method->userId, 'method' => $method->type]);
         $codes = $first ? $this->recovery->regenerate($method->userId) : [];
+        if ($method->type === MethodType::Email->value) {
+            $this->superseded->removeAfterConfirm($method->userId, $method->id);
+        }
         $this->enrolmentNotification->notify($method->userId, $method->id);
 
         return $codes;

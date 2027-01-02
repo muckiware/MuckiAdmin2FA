@@ -18,6 +18,7 @@ use MuckiAdmin2FA\Email\EmailAddress;
 use MuckiAdmin2FA\Email\EmailCodeHasher;
 use MuckiAdmin2FA\Email\EmailCodeService;
 use MuckiAdmin2FA\Email\SendLimiter;
+use MuckiAdmin2FA\Email\SupersededEmailMethods;
 use MuckiAdmin2FA\Email\UsableMethods;
 use MuckiAdmin2FA\Enrolment\EnrolmentMailTemplate;
 use MuckiAdmin2FA\Enrolment\EnrolmentRecipient;
@@ -90,6 +91,11 @@ final class EmailCodeFixture
     public function usableMethods(MethodStorage $methods): UsableMethods
     {
         return new UsableMethods($methods, $this->directory, $this->encryptor, $this->audit, self::APP_SECRET);
+    }
+
+    public function superseded(MethodStorage $methods): SupersededEmailMethods
+    {
+        return new SupersededEmailMethods($methods, $this->usableMethods($methods), $this->directory, $this->audit);
     }
 
     public function service(SystemConfigService $config): EmailCodeService

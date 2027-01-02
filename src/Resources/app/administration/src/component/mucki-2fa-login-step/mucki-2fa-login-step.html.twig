@@ -242,7 +242,7 @@
                 {{ $t('mucki-admin-2fa.login.buttonUseRecoveryCode') }}
             </button>
             <button
-                v-else
+                v-else-if="codeMethods.length > 0"
                 type="button"
                 class="mucki-2fa-login-step__link"
                 @click="onUseAuthenticator"

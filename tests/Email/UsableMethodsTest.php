@@ -111,6 +111,56 @@ final class UsableMethodsTest extends TestCase
         static::assertFalse($this->logger->has('anna@example.test'));
     }
 
+    /**
+     * R26: an undecryptable binding (APP_SECRET changed) counts as configured (the login keeps the challenge) but is
+     * never offered or verifiable; an address change makes the method neither usable nor configured.
+     */
+    public function testUndecryptableEmailMethodIsConfiguredButNotUsable(): void
+    {
+        $this->user('anna@example.test');
+        $this->methods->insert($this->record('e1', 'email', 'v1:garbage'));
+
+        static::assertSame([], $this->usable->list(self::USER));
+        static::assertSame(['e1'], array_map(static fn (MethodRecord $m): string => $m->id, $this->usable->configured(self::USER)));
+    }
+
+    public function testAddressChangedEmailMethodIsNotConfigured(): void
+    {
+        $this->user('other@example.test');
+        $this->methods->insert($this->emailMethod('anna@example.test'));
+        $this->methods->insert($this->record('t1', 'totp', 'irrelevant'));
+
+        static::assertSame(['t1'], array_map(static fn (MethodRecord $m): string => $m->id, $this->usable->configured(self::USER)));
+    }
+
+    public function testUndecryptableIsLoggedWithTheTypeOncePerMethodUntilReset(): void
+    {
+        $this->user('anna@example.test');
+        $this->methods->insert($this->record('e1', 'email', 'v1:garbage'));
+
+        $this->usable->list(self::USER);
+        $this->usable->configured(self::USER);
+        $lines = $this->undecryptableLines();
+        static::assertCount(1, $lines);
+        static::assertStringContainsString('method=email', $lines[0]);
+        static::assertStringNotContainsString('method=e1', $lines[0]);
+
+        $this->usable->reset();
+        $this->usable->list(self::USER);
+        static::assertCount(2, $this->undecryptableLines());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function undecryptableLines(): array
+    {
+        return array_values(array_filter(
+            $this->logger->lines,
+            static fn (string $line): bool => str_contains($line, 'secret_undecryptable')
+        ));
+    }
+
     public function testUnconfirmedMethodsAreNotListed(): void
     {
         $this->user('anna@example.test');

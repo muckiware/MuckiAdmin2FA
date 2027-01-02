@@ -310,6 +310,25 @@ final class EmailEnrolmentTest extends TestCase
     }
 
     /**
+     * M3: an address-changed or undecryptable e-mail method that appeared after the start (parallel forced setup,
+     * direct SQL) is removed once the new e-mail method is confirmed, so the user keeps one e-mail method.
+     */
+    public function testConfirmRemovesOtherUnusableEmailMethods(): void
+    {
+        $setup = $this->startWithTotp();
+        $this->addEmailMethod('stale', 'old@example.test');
+        $now = $this->clock->now();
+        $this->methods->insert(new MethodRecord('broken', self::USER, 'email', null, 'v1:garbage', $now, null, null, $now));
+
+        $this->confirm($setup['methodId'], $this->code());
+
+        $emails = array_filter($this->methods->rows, static fn (MethodRecord $m): bool => $m->type === 'email');
+        static::assertSame([$setup['methodId']], array_keys($emails));
+        static::assertNotNull($this->methods->find(self::USER, 'totp1'));
+        static::assertTrue($this->logger->has('method_removed'));
+    }
+
+    /**
      * A pending e-mail method of an open forced-setup challenge (parallel login) survives a profile start; an orphan
      * pending e-mail method (no open challenge) is removed.
      */

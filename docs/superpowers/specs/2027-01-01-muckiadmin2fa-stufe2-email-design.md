@@ -249,3 +249,22 @@ SDD-Ledger, zusammengefasst in `CLAUDE.md`).
 - **Pending-Zeilen:** höchstens eine unbestätigte Methode pro Setup-Challenge (Wechsel TOTP↔E-Mail löscht die ersetzte,
   abgelehnte Aufrufe legen nichts an) und höchstens eine unbestätigte E-Mail-Methode aus dem Profil. Pro User höchstens
   eine E-Mail-Methode, geprüft beim Start und beim Bestätigen (nicht atomar).
+- **`APP_SECRET`-Wechsel bei E-Mail-Methoden (R26):** Eine E-Mail-Methode, deren Adressbindung nicht mehr
+  entschlüsselbar ist, zählt als *eingerichtet* (`UsableMethods::configured()`: nutzbare Methoden plus nicht
+  entschlüsselbare E-Mail-Methoden) – für `RequirementEvaluator` (Challenge, nie `setup_required` ihretwegen),
+  `configured` in `/me` und `users/status`, das Löschen der letzten Methode und das Neuerzeugen der
+  Wiederherstellungscodes. Sie ist aber *nicht nutzbar*: kein Auto-Versand, nicht in `methods`, `/challenge/email`
+  lehnt ab, `FactorVerifier` prüft `email` nicht. Ein Nur-E-Mail-User kommt wie bei TOTP mit nicht entschlüsselbarem
+  Secret nur per Wiederherstellungscode oder Reset hinein (401 mit `methods: []`; der Login-Schritt öffnet dann direkt
+  die Eingabe des Wiederherstellungscodes). Eine E-Mail-Methode mit geänderter Adresse bleibt wie bisher unbrauchbar
+  und zählt nicht. `users/status.types` bleibt bei nutzbaren Typen.
+- **Ersetzte E-Mail-Methoden (M3):** Nach dem Bestätigen einer neuen E-Mail-Methode (Zwangseinrichtung über den
+  Grant und Profil) werden die übrigen unbrauchbaren E-Mail-Methoden des Users gelöscht (Adresse geändert und nicht
+  entschlüsselbar; Audit `method_removed`), damit höchstens eine E-Mail-Methode bleibt.
+- **`/challenge/totp`** prüft wie `/challenge/email` `SetupMethodOffer`: bietet die Zwangseinrichtung kein TOTP an
+  (z. B. `enabledMethods` `["email"]` mit `allowEmailOnly`), antwortet die Route `400 MUCKI_ADMIN_2FA__INVALID_INPUT`.
+- **Code-Vergleich in SQL:** Auf dem DB-Pfad wird der Code-HMAC per SQL-`=` in einem bedingten UPDATE verglichen
+  (verbraucht den Code atomar), nicht mit `hash_equals`. Das ist vertretbar: Verglichen wird ein HMAC-SHA256 eines
+  zufälligen, an die Challenge gebundenen Codes mit geheimem Schlüssel; ein Timing-Unterschied verrät höchstens
+  Präfixe eines HMAC, den der Angreifer ohne Schlüssel keinem Code zuordnen kann, und jeder Versuch kostet einen der
+  5 Versuche der Challenge.

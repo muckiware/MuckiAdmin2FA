@@ -20,10 +20,13 @@ use MuckiAdmin2FA\Factor\LoginLockout;
 use MuckiAdmin2FA\OAuth\ExternalTokenRemover;
 use MuckiAdmin2FA\OAuth\TokenResponseExtras;
 use MuckiAdmin2FA\OAuth\TwoFactorCompletion;
+use MuckiAdmin2FA\Persistence\MethodRecord;
 use MuckiAdmin2FA\Persistence\UserState;
 use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Settings;
+use MuckiAdmin2FA\tests\Support\EmailCodeFixture;
 use MuckiAdmin2FA\tests\Support\InMemoryChallengeStorage;
+use MuckiAdmin2FA\tests\Support\InMemoryMethodStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryRecoveryCodeStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryTrustedDeviceStorage;
 use MuckiAdmin2FA\tests\Support\InMemoryUserStateStorage;
@@ -47,6 +50,8 @@ final class TwoFactorCompletionTest extends TestCase
     private RecordingLogger $logger;
     private ChallengeService $challenges;
     private RecordingEnrolmentNotification $notifications;
+    private InMemoryMethodStorage $methods;
+    private EmailCodeFixture $email;
     private string $lastToken = '';
 
     protected function setUp(): void
@@ -60,6 +65,40 @@ final class TwoFactorCompletionTest extends TestCase
         $this->logger = new RecordingLogger();
         $this->notifications = new RecordingEnrolmentNotification();
         $this->challenges = new ChallengeService($this->challengeStorage, $this->clock, new AuditLogger($this->logger));
+        $this->methods = new InMemoryMethodStorage();
+        $this->email = new EmailCodeFixture($this->challengeStorage, $this->states, $this->clock, new AuditLogger($this->logger));
+        $this->email->addUser(self::USER, 'anna@example.test');
+    }
+
+    /**
+     * M3: a forced e-mail setup replaces the user's unusable e-mail methods (address changed, undecryptable); other
+     * types and a TOTP setup leave them alone.
+     */
+    public function testEmailSetupRemovesTheUserUnusableEmailMethods(): void
+    {
+        $this->methods->insert($this->email->emailMethod('new', self::USER, 'anna@example.test'));
+        $this->methods->insert($this->email->emailMethod('stale', self::USER, 'old@example.test'));
+        $now = $this->clock->now();
+        $this->methods->insert(new MethodRecord('broken', self::USER, 'email', null, 'v1:garbage', $now, null, null, $now));
+        $this->methods->insert(new MethodRecord('totp', self::USER, 'totp', null, 'enc', $now, null, null, $now));
+        $challenge = $this->challenge('setup');
+        $this->challenges->attachPendingMethod($challenge, 'new');
+        $challenge = $this->challenges->resolve($this->lastToken, 'administration');
+
+        $this->completion()->complete($challenge, 'email', false);
+
+        static::assertSame(['new', 'totp'], array_keys($this->methods->rows));
+        static::assertTrue($this->logger->has('method_removed'));
+    }
+
+    public function testTotpSetupKeepsOtherMethods(): void
+    {
+        $this->methods->insert($this->email->emailMethod('stale', self::USER, 'old@example.test'));
+        $challenge = $this->challenge('setup');
+
+        $this->completion()->complete($challenge, 'totp', false);
+
+        static::assertArrayHasKey('stale', $this->methods->rows);
     }
 
     public function testTotpLoginConsumesResetsAndBecomesPreferred(): void
@@ -196,6 +235,7 @@ final class TwoFactorCompletionTest extends TestCase
             new AuditLogger($this->logger),
             $requestStack,
             $this->notifications,
+            $this->email->superseded($this->methods),
         );
     }
 }

@@ -40,7 +40,7 @@ export default {
 
     data() {
         return {
-            view: this.challenge.setupRequired ? 'setup' : 'code',
+            view: this.initialView(),
             method: this.initialMethod(),
             code: '',
             rememberDevice: false,
@@ -184,6 +184,18 @@ export default {
     },
 
     methods: {
+        /**
+         * No offerable method (e.g. the e-mail binding cannot be decrypted after an APP_SECRET change): only a
+         * recovery code (or an admin reset) gets the user in, so start with the recovery code entry.
+         */
+        initialView() {
+            if (this.challenge.setupRequired) {
+                return 'setup';
+            }
+
+            return this.challenge.methods.some((method) => method !== 'recovery') ? 'code' : 'recovery';
+        },
+
         initialMethod() {
             const methods = this.challenge.methods.filter((method) => method !== 'recovery');
             const preferred = this.challenge.preferredMethod;

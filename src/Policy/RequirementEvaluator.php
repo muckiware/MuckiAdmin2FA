@@ -54,8 +54,9 @@ final readonly class RequirementEvaluator
             return Requirement::NotRequired;
         }
 
-        // Any usable confirmed method counts, even if its type is no longer in enabledMethods.
-        if ($this->methods->list($userId) !== []) {
+        // Any configured method counts, even if its type is no longer in enabledMethods. R26: an undecryptable e-mail
+        // method counts too (recovery code / reset), only an address change makes a method not count.
+        if ($this->methods->configured($userId) !== []) {
             return Requirement::Challenge;
         }
 

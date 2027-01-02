@@ -218,6 +218,8 @@ final class TwoFactorGrantUnitTest extends TestCase
             $this->audit,
             new RequestStack(),
             new RecordingEnrolmentNotification(),
+            (new EmailCodeFixture($this->challengeStorage, $this->states, $this->clock, $this->audit))
+                ->superseded(new InMemoryMethodStorage()),
         );
     }
 }

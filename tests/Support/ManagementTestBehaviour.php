@@ -93,7 +93,14 @@ trait ManagementTestBehaviour
         $gate = new EnrolmentGate($settings, $usable);
         $pending = new PendingMethods($this->methods, $this->challenges, $this->clock);
         $recovery = new RecoveryCodeService($this->codes);
-        $confirmation = new MethodConfirmation($this->methods, $recovery, $audit, $this->notifications, $usable);
+        $confirmation = new MethodConfirmation(
+            $this->methods,
+            $recovery,
+            $audit,
+            $this->notifications,
+            $usable,
+            $this->email->superseded($this->methods),
+        );
         $this->manager = new TwoFactorManager(
             $this->methods,
             $recovery,
@@ -109,6 +116,8 @@ trait ManagementTestBehaviour
             $gate,
             $pending,
             $confirmation,
+            $usable,
+            new SetupMethodOffer($settings),
         );
         $this->report = new StatusReport(
             $this->methods,

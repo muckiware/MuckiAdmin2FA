@@ -232,6 +232,60 @@ final class TwoFactorManagerTest extends TestCase
         static::assertCount(1, $this->devices->rows);
     }
 
+    /**
+     * M2: an e-mail method whose address changed does not count as configured, so removing the last usable method
+     * wipes recovery codes and devices like removing the last method.
+     */
+    public function testRemoveLastUsableMethodBesideAnAddressChangedEmailClearsCodesAndDevices(): void
+    {
+        $this->addMethod('aa');
+        $this->addEmailMethod('em', 'old@example.test');
+        (new RecoveryCodeService($this->codes))->regenerate(self::USER);
+        $this->addDevice('d1');
+
+        $this->manager->removeMethod(self::USER, 'aa');
+
+        static::assertSame([], $this->codes->rows);
+        static::assertSame([], $this->devices->rows);
+    }
+
+    /**
+     * M2/R26: an undecryptable e-mail method still counts as configured (the login keeps the challenge), so the
+     * recovery codes stay: they are the way back in.
+     */
+    public function testRemoveTotpBesideAnUndecryptableEmailKeepsCodesAndDevices(): void
+    {
+        $this->addMethod('aa');
+        $this->addUndecryptableEmailMethod('em');
+        (new RecoveryCodeService($this->codes))->regenerate(self::USER);
+        $this->addDevice('d1');
+
+        $this->manager->removeMethod(self::USER, 'aa');
+
+        static::assertCount(10, $this->codes->rows);
+        static::assertCount(1, $this->devices->rows);
+    }
+
+    public function testRegenerateCountsConfiguredMethodsOnly(): void
+    {
+        $this->addEmailMethod('em', 'old@example.test');
+        try {
+            $this->manager->regenerateRecoveryCodes(self::USER);
+            static::fail('an address-changed e-mail method alone is no configured method');
+        } catch (ManagementException $e) {
+            static::assertSame(409, $e->getStatusCode());
+        }
+
+        $this->addUndecryptableEmailMethod('eu');
+        static::assertCount(10, $this->manager->regenerateRecoveryCodes(self::USER));
+    }
+
+    private function addUndecryptableEmailMethod(string $id): void
+    {
+        $now = $this->clock->now();
+        $this->methods->insert(new MethodRecord($id, self::USER, 'email', null, 'v1:garbage', $now, null, null, $now));
+    }
+
     public function testRemoveForeignMethodIsNotFound(): void
     {
         $this->addMethod('aa', true, null, self::ADMIN);
@@ -403,6 +457,42 @@ final class TwoFactorManagerTest extends TestCase
         $setup = $this->manager->startChallengeSetup($this->challenges->resolve($issued->token, 'administration'));
 
         static::assertSame('totp', $this->methods->rows[$setup['methodId']]->type);
+    }
+
+    /**
+     * M4: the forced TOTP setup honours SetupMethodOffer; with only e-mail offered the route must not enrol TOTP.
+     */
+    public function testForcedTotpSetupIsRefusedWhenOnlyEmailIsOffered(): void
+    {
+        $this->enabled = [MethodType::Email];
+        $this->emailOnly = true;
+        $issued = $this->challenges->issue(self::USER, 'administration', ['write'], 'setup');
+
+        try {
+            $this->manager->startChallengeSetup($this->challenges->resolve($issued->token, 'administration'));
+            static::fail('expected 400');
+        } catch (ManagementException $e) {
+            static::assertSame(400, $e->getStatusCode());
+            static::assertSame(ManagementException::CODE_INVALID_INPUT, $e->getErrorCode());
+        }
+        static::assertSame([], $this->methods->rows);
+    }
+
+    public function testStatusCountsAnUndecryptableEmailMethodAsConfigured(): void
+    {
+        $this->policy = Policy::Required;
+        $this->states->save(new UserState(self::USER, $this->clock->now()->modify('-8 days'), null, false, null, null, 0, null, null));
+        $this->addUndecryptableEmailMethod('em');
+
+        $status = $this->report->status(self::USER);
+        $summary = $this->report->usersStatus([self::USER])[self::USER];
+
+        static::assertTrue($status['configured']);
+        static::assertFalse($status['setupRequired']);
+        static::assertNull($status['graceEndsAt']);
+        static::assertFalse($status['methods'][0]['usable']);
+        static::assertTrue($summary['configured']);
+        static::assertSame([], $summary['types'], 'types stay usable-only');
     }
 
     public function testStatusMarksAnEmailMethodWithChangedAddressUnusable(): void

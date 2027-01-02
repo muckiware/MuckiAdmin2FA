@@ -46,7 +46,8 @@ final readonly class StatusReport
 
     /**
      * Never starts the grace period (RequirementEvaluator::peek). Lists all confirmed methods with "usable" (an
-     * e-mail method whose address changed is not); "configured" counts usable methods only, like the login.
+     * e-mail method whose address changed or whose binding is undecryptable is not); "configured" follows the login
+     * (R26: usable methods plus undecryptable e-mail methods).
      *
      * The enrolment audit per method is the user's own data (IP and path); the user agent is not exposed here.
      *
@@ -60,16 +61,17 @@ final readonly class StatusReport
             $this->methods->listConfirmed($userId)
         );
         $usable = array_filter($methods, static fn (array $m): bool => $m['usable']);
+        $configured = $this->usableMethods->configured($userId) !== [];
         $requirement = $this->evaluator->peek($userId);
         $policy = $this->settings->getPolicy();
 
         return [
             'policy' => $policy->value,
-            'configured' => $usable !== [],
+            'configured' => $configured,
             'methods' => $methods,
             'recoveryRemaining' => $this->recovery->remaining($userId),
             'inGrace' => $policy === Policy::Required && $requirement === Requirement::GraceHint,
-            'graceEndsAt' => $usable === [] ? $this->graceEndsAt($userId, $policy) : null,
+            'graceEndsAt' => $configured ? null : $this->graceEndsAt($userId, $policy),
             'setupRequired' => $requirement === Requirement::SetupRequired,
             'exempt' => $this->states->get($userId)->exempt,
             'emailSetupAllowed' => $this->emailSetupAllowed($userId, $usable, $email),
@@ -100,7 +102,7 @@ final readonly class StatusReport
     }
 
     /**
-     * End of the tracked grace period of a user without usable method under policy "required".
+     * End of the tracked grace period of a user without configured method under policy "required".
      */
     private function graceEndsAt(string $userId, Policy $policy): ?string
     {
@@ -153,7 +155,7 @@ final readonly class StatusReport
 
     /**
      * Lean status for lists (same values as status()): no per-method details, no emailSetupAllowed, no recovery
-     * count; the user row is read only if the user has an e-mail method.
+     * count; the user row is read only if the user has an e-mail method. "types" lists usable types only.
      *
      * @return array{configured: bool, exempt: bool, inGrace: bool, types: list<string>}
      */
@@ -163,7 +165,7 @@ final readonly class StatusReport
         $inGrace = $policy === Policy::Required && $this->evaluator->peek($userId) === Requirement::GraceHint;
 
         return [
-            'configured' => $types !== [],
+            'configured' => $this->usableMethods->configured($userId) !== [],
             'exempt' => $this->states->get($userId)->exempt,
             'inGrace' => $inGrace,
             'types' => array_values(array_unique($types)),

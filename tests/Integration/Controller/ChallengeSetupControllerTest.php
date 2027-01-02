@@ -16,6 +16,8 @@ use MuckiAdmin2FA\Audit\AuditLogger;
 use MuckiAdmin2FA\Challenge\ChallengeService;
 use MuckiAdmin2FA\Email\TwoFactorCodeEmail;
 use MuckiAdmin2FA\Persistence\ChallengeRepository;
+use MuckiAdmin2FA\Persistence\RecoveryCodeRepository;
+use MuckiAdmin2FA\Recovery\RecoveryCodeService;
 use MuckiAdmin2FA\Service\Clock;
 use MuckiAdmin2FA\tests\Integration\Support\CodeTransportTestBehaviour;
 use MuckiAdmin2FA\tests\Integration\Support\ManagementApiTestBehaviour;
@@ -345,6 +347,98 @@ final class ChallengeSetupControllerTest extends TestCase
         static::assertCount(1, $confirmed);
         static::assertSame('totp', $confirmed[0]->type);
         static::assertSame(0, $this->unconfirmedRows());
+    }
+
+    /**
+     * M4: with only e-mail offered (enabledMethods ["email"], allowEmailOnly) the TOTP route refuses the setup.
+     */
+    public function testTotpSetupIsRefusedWhenOnlyEmailIsOffered(): void
+    {
+        $challenge = $this->emailSetupChallenge(true);
+
+        [$status, $data] = $this->api('POST', '/challenge/totp', null, ['challenge' => $challenge]);
+
+        static::assertSame(400, $status, (string) json_encode($data));
+        static::assertSame('MUCKI_ADMIN_2FA__INVALID_INPUT', self::errorCode($data));
+        static::assertSame([], $this->methodRows());
+    }
+
+    /**
+     * M3: a forced e-mail setup over an older, address-changed e-mail method leaves exactly one e-mail method.
+     */
+    public function testForcedEmailSetupReplacesTheAddressChangedEmailMethod(): void
+    {
+        $old = $this->addConfirmedEmail('old-address@example.test');
+        $challenge = $this->emailSetupChallenge(true);
+        [$status] = $this->api('POST', '/challenge/email', null, ['challenge' => $challenge]);
+        static::assertSame(200, $status);
+
+        [$status, $tokens] = $this->emailGrant($challenge, $this->mailedCode());
+
+        static::assertSame(200, $status, (string) json_encode($tokens));
+        $confirmed = $this->methodRepository()->listConfirmed($this->userId);
+        static::assertCount(1, $confirmed);
+        static::assertSame('email', $confirmed[0]->type);
+        static::assertNotSame($old, $confirmed[0]->id);
+        static::assertSame(1, $this->countMethodRows());
+    }
+
+    /**
+     * I1/R26: after an APP_SECRET change the e-mail binding of an e-mail-only user cannot be decrypted. The login keeps
+     * the challenge (no setup with the password alone), offers no method, refuses TOTP setup and e-mail, and lets the
+     * user in with a recovery code only.
+     */
+    public function testUndecryptableEmailOnlyUserKeepsTheChallengeAndNeedsARecoveryCode(): void
+    {
+        $this->enableCodeMails();
+        $this->setConfig('required', 30, 0);
+        $this->getContainer()->get(SystemConfigService::class)->set(self::CONFIG_PREFIX . 'allowEmailOnly', true);
+        $methodId = $this->addConfirmedEmail();
+        $this->getContainer()->get(Connection::class)->executeStatement(
+            'UPDATE mucki_admin_2fa_method SET secret = :secret WHERE id = :id',
+            ['secret' => 'v1:not-decryptable', 'id' => Uuid::fromHexToBytes($methodId)]
+        );
+        $codes = $this->recoveryCodes();
+
+        [$status, $data] = $this->passwordLogin(self::PASSWORD);
+        static::assertSame(401, $status, (string) json_encode($data));
+        static::assertSame('mucki_2fa_required', $data['error'] ?? null);
+        static::assertFalse($data['setup_required'] ?? null);
+        static::assertSame([], $data['methods'] ?? null);
+        static::assertArrayNotHasKey('email_sent', $data);
+        $challenge = $data['challenge'];
+        static::assertIsString($challenge);
+
+        [$totpStatus] = $this->api('POST', '/challenge/totp', null, ['challenge' => $challenge]);
+        [$emailStatus] = $this->api('POST', '/challenge/email', null, ['challenge' => $challenge]);
+        static::assertSame(400, $totpStatus);
+        static::assertSame(400, $emailStatus);
+        static::assertSame(1, $this->countMethodRows(), 'no setup row was created');
+        static::assertSame([], $this->transport->sent);
+
+        [$status, $rejected] = $this->emailGrant($challenge, '123456');
+        self::assertInvalidGrant($status, $rejected);
+
+        [$status, $tokens] = $this->tokenRequest([
+            'client_id' => 'administration',
+            'grant_type' => 'mucki_2fa',
+            'challenge' => $challenge,
+            'method' => 'recovery',
+            'code' => $codes[0],
+            'remember_device' => '0',
+        ]);
+        static::assertSame(200, $status, (string) json_encode($tokens));
+        static::assertIsString($tokens['access_token'] ?? null);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function recoveryCodes(): array
+    {
+        $connection = $this->getContainer()->get(Connection::class);
+
+        return (new RecoveryCodeService(new RecoveryCodeRepository($connection, new Clock())))->regenerate($this->userId);
     }
 
     private function unconfirmedRows(): int

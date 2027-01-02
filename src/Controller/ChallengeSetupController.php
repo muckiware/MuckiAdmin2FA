@@ -43,6 +43,7 @@ final class ChallengeSetupController extends AbstractTwoFactorController
     }
 
     /**
+     * Only for setup challenges and only if the operator rule offers TOTP (SetupMethodOffer, checked by the manager).
      * Does not reserve a challenge attempt; the attempts are spent on the code check of the mucki_2fa grant.
      */
     #[Route(path: '/api/_action/mucki-admin-2fa/challenge/totp', name: 'api.action.mucki_admin_2fa.challenge.totp', defaults: ['auth_required' => false], methods: ['POST'])]

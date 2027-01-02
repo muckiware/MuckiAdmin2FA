@@ -27,7 +27,7 @@ New installations default to `["totp","email"]`.
   challenge, lockout).
 - Automatic send with the `401 mucki_2fa_required` when e-mail is the user's only usable method. New payload keys
   `email_hint` (masked address) and, after an automatic send, `email_sent`, `email_resend_in`, `email_error`
-  (`throttled` | `send_failed`).
+  (`throttled` | `send_failed`; `send_failed` also covers disabled delivery).
 - Config `allowEmailOnly` (default off): without it, e-mail can only be added by users who already have another
   usable method and the forced setup does not offer it. Switching it off locks nobody out.
 - Operator gate for new setups (TOTP and e-mail, profile and forced setup): only methods listed in
@@ -50,8 +50,16 @@ New installations default to `["totp","email"]`.
   (removed on uninstall without "keep data").
 
 ### Changed
-- `configured`, the login and the status only count usable methods (an e-mail method with a changed address does
-  not count).
+- `configured`, the login and the status count configured methods: usable ones plus e-mail methods whose address
+  binding cannot be decrypted (`APP_SECRET` changed). An e-mail method with a changed address does not count. An
+  undecryptable e-mail method is never offered or accepted: the login keeps the challenge (empty `methods` for an
+  e-mail-only user, the login step then asks for a recovery code) – recovery code or reset, like TOTP with an
+  undecryptable secret. Removing the last configured method wipes recovery codes and remembered devices;
+  regenerating recovery codes needs a configured method.
+- Confirming a new e-mail method (forced setup or profile) removes the user's other unusable e-mail methods
+  (address changed, undecryptable; audit `method_removed`), so a user keeps one e-mail method.
+- `challenge/totp` honours the operator rule of the forced setup: it refuses (`400 MUCKI_ADMIN_2FA__INVALID_INPUT`)
+  when TOTP is not offered (e.g. `enabledMethods` `["email"]` with `allowEmailOnly`).
 - `Defaults::IMPLEMENTED_METHODS` is `['totp', 'email']`.
 
 ### Known limitations

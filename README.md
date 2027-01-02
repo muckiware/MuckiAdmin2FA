@@ -198,7 +198,8 @@ All routes below `/api/_action/mucki-admin-2fa/`:
   `401 MUCKI_ADMIN_2FA__CHALLENGE_<REASON>` like `challenge/totp`.
 - `401 mucki_2fa_required` payload additionally carries `email_hint` (masked address if e-mail is among `methods`,
   else `null`) and, after an automatic send, `email_sent` (bool), `email_resend_in` (seconds) and, if not sent,
-  `email_error` (`throttled` | `send_failed`).
+  `email_error` (`throttled` | `send_failed`; `send_failed` also covers disabled delivery: `disableDelivery`,
+  `core.staging`, no sender).
 
 ### Lockout and rate limits
 - Per challenge: 5 attempts, then the challenge is void.
@@ -229,9 +230,11 @@ Never logged: secrets, codes, device/challenge/recovery tokens, passwords, e-mai
   responsible for MFA. The 6.7 SSO user detail page has no 2FA card.
 - **Authorization code flow** (6.7, e.g. MCP/public clients): covered indirectly. Approving a request
   (`/api/oauth/authorize`) needs a valid admin token, which only exists after a login with the second factor.
-- **`APP_SECRET`:** the TOTP secrets are encrypted (sodium secretbox) with a key derived from `APP_SECRET`. If
-  `APP_SECRET` changes, the secrets can no longer be decrypted: affected users log in with a recovery code or need
-  a reset (UI/CLI).
+- **`APP_SECRET`:** the TOTP secrets and the address binding of e-mail methods are encrypted (sodium secretbox)
+  with a key derived from `APP_SECRET`. If `APP_SECRET` changes, they can no longer be decrypted: affected users log
+  in with a recovery code or need a reset (UI/CLI). Such a method still counts as configured, so the login keeps
+  asking for the second factor (it never falls back to a setup with the password alone); an e-mail-only user then
+  gets a challenge with an empty `methods` list and the login step asks for a recovery code.
 - **Other plugins replacing the `password` grant:** the plugin replaces the core grant in a `kernel.request`
   subscriber with priority 127 (right after the core at 128). A third-party plugin that registers its own
   `password` grant with a priority **below 127** would replace ours and switch the 2FA off.
@@ -458,7 +461,8 @@ nur mit gültiger Einrichtungs-Challenge), `challenge/email` (ohne Login, Challe
 `200 {resend_in, email_hint}`). Fehlercodes für E-Mail: `429 MUCKI_ADMIN_2FA__EMAIL_THROTTLED` (`meta.retry_after`,
 `0` = Challenge erschöpft, kein `Retry-After`-Header), `503 MUCKI_ADMIN_2FA__EMAIL_FAILED`,
 `403 MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED`. Die `401 mucki_2fa_required` enthält zusätzlich `email_hint` und nach einem
-automatischen Versand `email_sent`, `email_resend_in`, ggf. `email_error` (`throttled` | `send_failed`).
+automatischen Versand `email_sent`, `email_resend_in`, ggf. `email_error` (`throttled` | `send_failed`; `send_failed`
+umfasst auch abgeschalteten Versand: `disableDelivery`, `core.staging`, kein Absender).
 Details siehe englischer Teil.
 
 ### Sperre und Rate-Limits
@@ -484,8 +488,11 @@ Nie geloggt: Secrets, Codes, Device-/Challenge-/Recovery-Tokens, Passwörter, E-
   und Integrationen. Dort ist der Identity-Provider für MFA zuständig.
 - **Authorization-Code-Flow** (6.7, z. B. MCP/Public Clients): indirekt abgedeckt. Das Freigeben einer Anfrage
   (`/api/oauth/authorize`) braucht ein gültiges Admin-Token, das es nur nach einem Login mit zweitem Faktor gibt.
-- **`APP_SECRET`:** Die TOTP-Secrets sind mit einem aus `APP_SECRET` abgeleiteten Schlüssel verschlüsselt. Wird
-  `APP_SECRET` geändert, sind sie ungültig – dann hilft nur ein Wiederherstellungscode oder ein Reset.
+- **`APP_SECRET`:** Die TOTP-Secrets und die Adressbindung der E-Mail-Methoden sind mit einem aus `APP_SECRET`
+  abgeleiteten Schlüssel verschlüsselt. Wird `APP_SECRET` geändert, sind sie ungültig – dann hilft nur ein
+  Wiederherstellungscode oder ein Reset. Solche Methoden zählen weiter als eingerichtet: Der Login verlangt weiter den
+  zweiten Faktor (nie eine Einrichtung nur mit Passwort); wer nur E-Mail hatte, bekommt eine Challenge mit leerer
+  `methods`-Liste, der Login-Schritt fragt dann nach einem Wiederherstellungscode.
 - **Fremde Plugins mit eigenem `password`-Grant:** Das Plugin ersetzt den Core-Grant mit Priorität 127. Ein Plugin,
   das einen eigenen `password`-Grant mit Priorität **unter 127** registriert, würde unseren ersetzen.
 - **Ohne Administration** ist der Schutz aktiv, es fehlt nur die Oberfläche.

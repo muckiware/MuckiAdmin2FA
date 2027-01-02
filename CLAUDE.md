@@ -38,10 +38,13 @@ The rulings that matter for future work are listed below.
   `mucki_admin_2fa.email_code`, mirrors core sender/delivery switches, no BCC, never throws, logs failures itself),
   `CodeTransport`/`MailTransport` (sync send via lazy `mailer.transports`, bypassing the message bus),
   `TwoFactorCodeEmail` (marker class) + `CodeMailFailureSubscriber` (stops `FailedMessageEvent` for code mails only,
-  prio 100 > core 0), `UsableMethods` (confirmed methods usable now; e-mail bound to the encrypted address
-  fingerprint), `EmailAddress` (normalise/mask/fingerprint), `EmailChangeSubscriber` (`PreWriteValidationEvent`
-  collects old addresses, `user.written` notifies) + `EmailChangeNotifier` (log + mail to the OLD address via core
-  `MailService`, template `mucki_admin_2fa.email_changed`).
+  prio 100 > core 0), `UsableMethods` (`list()` = usable now, `configured()` = usable + undecryptable e-mail,
+  `usability()` → enum `MethodUsability`; e-mail bound to the encrypted address fingerprint; logs
+  `secret_undecryptable` once per method and request, `kernel.reset`), `SupersededEmailMethods` (after an e-mail
+  confirm: deletes the user's other unusable e-mail methods, M3), `EmailAddress` (normalise/mask/fingerprint),
+  `EmailChangeSubscriber` (`PreWriteValidationEvent` collects old addresses, `user.written` notifies) +
+  `EmailChangeNotifier` (log + mail to the OLD address via core `MailService`, template
+  `mucki_admin_2fa.email_changed`).
 - Drift guards: `tests/OAuth/CoreDriftTest` (unit) and `tests/Integration/OAuth/CoreWiringDriftTest`. If they fail
   after a Shopware update, re-check the mirrored core code before adjusting the expected strings.
 
@@ -52,11 +55,18 @@ The rulings that matter for future work are listed below.
 - Removing a method from `enabledMethods` only blocks new setups. `IMPLEMENTED_METHODS = ['totp', 'email']`; the
   operator gate is back: profile entry points (start, resend, confirm – re-checked) call
   `EnrolmentGate::assertCanEnrol` (403 `MUCKI_ADMIN_2FA__METHOD_NOT_ALLOWED`), the forced setup uses
-  `SetupMethodOffer` (also enforced in `/challenge/email` before a pending row is created). Both rules coincide for
-  users without a usable method. Stage 3 (passkeys) needs the same gate in its entry points.
-- "Usable" ≠ "confirmed": login, `configured`, `users/status.types` and the auto-send use `UsableMethods`; an e-mail
-  method whose address changed stays in the DB but is unusable (derived, never flagged). Auto-send only when e-mail
-  is the only usable type. "First method" (fresh recovery codes) = no usable confirmed method.
+  `SetupMethodOffer` (enforced in `/challenge/email` before a pending row is created and in `/challenge/totp` via
+  `TwoFactorManager::startChallengeSetup`, M4). Both rules coincide for users without a usable method. Stage 3
+  (passkeys) needs the same gate in its entry points.
+- "Usable" ≠ "configured" ≠ "confirmed" (R26): offered/verifiable methods (`methods`, auto-send, `FactorVerifier`,
+  `/challenge/email`, `users/status.types`, the profile gate) use `UsableMethods::list()`; the requirement decision
+  (`RequirementEvaluator`), `configured` in `/me` and `users/status`, `removeMethod` (last one wipes recovery codes +
+  devices) and `regenerateRecoveryCodes` use `configured()`. An e-mail method whose address changed stays in the DB
+  but is unusable and not configured (derived, never flagged); one whose binding is undecryptable (APP_SECRET changed)
+  is configured but unusable → 401 challenge with `methods: []`, only recovery code/reset, like TOTP with an
+  undecryptable secret; the login step then opens the recovery code entry. Auto-send only when e-mail is the only
+  usable type. "First method" (fresh recovery codes) = no usable confirmed method. Confirming a new e-mail method
+  deletes the other unusable e-mail methods (audit `method_removed`).
 - Send limits (R3/R7): a reservation counts immediately; a failed send is undone exactly
   (`ChallengeStorage::undoEmailReservation(id, previousLastSentAt)`, `UserStateStorage::releaseEmailSend` decrements
   the hourly count) but keeps the 60 s gap. Challenge exhausted → `retry_after` 0 (= new login). Callers must resolve
@@ -75,9 +85,8 @@ The rulings that matter for future work are listed below.
   challenge (purpose `profile`, TTL 600 s) is verified only by `/me/email/{id}/confirm`, never by the `mucki_2fa`
   grant (rejected before an attempt is reserved; `FactorVerifier` whitelists purposes).
 - R16/R18: errors of `/challenge/email` and `/me/email*` are `ManagementException` codes
-  (`__EMAIL_THROTTLED` 429 + `meta.retry_after`, `__EMAIL_FAILED` 503, `__METHOD_NOT_ALLOWED` 403); `mucki_2fa_*` names
-  stay for the OAuth payload (the `OAUTH_ERROR_EMAIL_*` constants in `Defaults` are unused). No `Retry-After` header
-  (core forwards headers only for OAuth exceptions).
+  (`__EMAIL_THROTTLED` 429 + `meta.retry_after`, `__EMAIL_FAILED` 503, `__METHOD_NOT_ALLOWED` 403); `mucki_2fa_*`
+  names stay for the OAuth payload. No `Retry-After` header (core forwards headers only for OAuth exceptions).
 - Pending rows are bounded (T6/R20/R21): at most one pending row per setup challenge (`PendingMethods::replace` →
   `MethodStorage::deleteUnconfirmed`; refused calls create nothing) and at most one pending e-mail row from the
   profile (older ones removed only after a successful send; pending methods of an open forced setup are spared).
@@ -85,8 +94,9 @@ The rulings that matter for future work are listed below.
 - R22: the address change notice goes out only if an e-mail method was usable with the OLD address and the normalised
   address changed; already unusable methods and change-back send nothing. R23: notice failures log
   `email_change_mail_failed` (separate from `email_code_failed`).
-- `/users/status` answers `{users: {<id>: {configured, exempt, inGrace, types}}}` (spec adjusted; `types` = usable types); `lastEnrolment {at, via, ip}`
-  only for callers with `mucki_admin_2fa.reset`.
+- `/users/status` answers `{users: {<id>: {configured, exempt, inGrace, types}}}` (spec adjusted; `types` = usable
+  types). `lastEnrolment {at, via, ip}` only for callers with `mucki_admin_2fa.reset`.
+- 401 `email_error: send_failed` also covers disabled delivery (`disableDelivery`, `core.staging`, no sender).
 - Enrolment audit (follow-up 2): `MethodStorage::confirm(id, EnrolmentContext)` is a conditional UPDATE that also
   writes `confirmed_ip/_user_agent/_via`; `Enrolment/EnrolmentNotifier` (log `method_enrolled` + mail via core
   `MailService`, never throws) runs after the tokens (`TwoFactorCompletion::succeeded`) or after the profile confirm.
@@ -95,7 +105,7 @@ The rulings that matter for future work are listed below.
   `salesChannelId` and `senderName` present.
 - Exempt users never get a second factor; only admins can reset/exempt admins; nobody acts on themselves.
 - `phpunit.xml` forces a 64-char test `APP_SECRET` (HS256 JWT needs ≥ 256 bit). Changing `APP_SECRET` makes TOTP
-  secrets undecryptable (recovery code / reset).
+  secrets and e-mail bindings undecryptable (recovery code / reset; R26: they still count as configured).
 - Admin JS: no `:help-text` in `sw-modal`; `$t(key, {...})`; `mt-text-field` has no `autocomplete` prop in 6.6
   (Meteor 3) → `helper/code-input-attributes.js` sets it on the `<input>`; buttons inside forms need `type="button"`.
   `mt-checkbox` uses `:checked`/`@update:checked` (6.6-compatible, 6.7 logs a deprecation warning).

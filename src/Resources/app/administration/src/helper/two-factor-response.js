@@ -57,7 +57,9 @@ export function readChallenge(error, username) {
 
     return {
         challenge: typeof body.challenge === 'string' ? body.challenge : '',
-        methods: methods.length > 0 ? methods : ['totp'],
+        // A login challenge may offer no method (undecryptable e-mail binding): the step then asks for a recovery
+        // code. A setup challenge always offers at least TOTP.
+        methods: methods.length > 0 || body.setup_required !== true ? methods : ['totp'],
         preferredMethod: typeof body.preferred_method === 'string' ? body.preferred_method : null,
         setupRequired: body.setup_required === true,
         rememberDeviceDays: Math.floor(positiveNumber(body.remember_device_days)),

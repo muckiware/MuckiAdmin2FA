@@ -203,6 +203,33 @@ final class RequirementEvaluatorTest extends TestCase
         static::assertSame(Requirement::SetupRequired, $evaluator->evaluate(self::USER));
     }
 
+    /**
+     * R26: after an APP_SECRET change the e-mail binding cannot be decrypted. The method still counts as configured,
+     * so the login keeps the challenge (recovery code / reset) instead of offering a setup with the password alone.
+     */
+    public function testUndecryptableEmailMethodStillChallengesUnderRequired(): void
+    {
+        $this->seedState(self::now()->modify('-30 days'));
+        $method = new MethodRecord('me', self::USER, 'email', null, 'v1:garbage', self::now(), null, null, self::now());
+        $users = new InMemoryUserDirectory();
+        $users->add(new UserInfo(self::USER, 'anna', 'anna@example.test', false));
+        $settings = $this->createMock(Settings::class);
+        $settings->method('getPolicy')->willReturn(Policy::Required);
+        $settings->method('getGracePeriodDays')->willReturn(7);
+        $clock = $this->createMock(Clock::class);
+        $clock->method('now')->willReturn(self::now());
+
+        $evaluator = new RequirementEvaluator(
+            $settings,
+            $clock,
+            self::usable(new InMemoryMethodStorage([$method]), $users),
+            $this->states
+        );
+
+        static::assertSame(Requirement::Challenge, $evaluator->evaluate(self::USER));
+        static::assertSame(Requirement::Challenge, $evaluator->peek(self::USER));
+    }
+
     public function testValidEmailMethodNotInEnabledMethodsStillChallenges(): void
     {
         $encryptor = new SecretEncryptor(self::SECRET);
